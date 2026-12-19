@@ -1,0 +1,30 @@
+{
+  "name": "agents-ia-lab",
+  "version": "1.0.0",
+  "description": "Labo perso pour apprendre comment fonctionnent les agents IA, en les construisant soi-même brique par brique plutôt qu'en empilant des frameworks.",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1",
+    "dev": "npx tsx index.ts"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/echimine/agents-ia-lab.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "module",
+  "bugs": {
+    "url": "https://github.com/echimine/agents-ia-lab/issues"
+  },
+  "homepage": "https://github.com/echimine/agents-ia-lab#readme",
+  "dependencies": {
+    "openai": "^7.80.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "tsx": "^4.23.16",
+    "typescript": "^7.1.2"
+  }
+}
