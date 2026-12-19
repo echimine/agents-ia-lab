@@ -1,0 +1,75 @@
+# agents-ia-lab
+
+Labo perso pour apprendre comment fonctionnent les agents IA, en les construisant soi-même brique par brique plutôt qu'en empilant des frameworks.
+
+Le principe : chaque étape s'appuie sur la précédente. On commence par une boucle d'agent minimale, puis on ajoute les outils, la mémoire, les déclencheurs et enfin la coordination de plusieurs agents.
+
+---
+
+## 1. Mini agent from scratch (sans framework)
+
+**Objectif :** comprendre le « harness », la couche autour du modèle qui fait vraiment le travail.
+
+- Une boucle : `message → modèle → appel d'outil (ou non) → continuer ou s'arrêter`
+- 3 outils : lire un fichier, exécuter une commande, chercher sur le web
+- Validation des arguments avant d'exécuter un outil
+- Condition d'arrêt + limite de tours / de tokens (sinon l'agent peut répéter une erreur en boucle)
+- Gestion des erreurs d'outils renvoyées au modèle
+
+**Stack :** TypeScript + API Claude (tool use), ~150 lignes.
+
+**Ce que ça apprend :** la boucle agentique, le tool calling, le contrôle des coûts.
+
+---
+
+## 2. Serveur MCP pour une de mes apps
+
+**Objectif :** voir le tool calling « de l'autre côté » : c'est moi qui expose des outils à un agent.
+
+- Exposer une app existante via MCP (ex. Supabase du VPS, ou les articles d'echimine.fr)
+- Outils en lecture d'abord, puis en écriture avec garde-fous
+- Brancher le serveur sur Claude Code / Claude Desktop et le tester
+
+**Ce que ça apprend :** le protocole MCP, la conception d'outils clairs pour un modèle, les permissions.
+
+---
+
+## 3. Agent avec mémoire et déclencheur, sur le VPS
+
+**Objectif :** passer d'un agent qu'on lance à la main à un agent qui tourne tout seul.
+
+- Déclenchement via n8n (cron chaque matin ou webhook)
+- Mémoire persistante dans Supabase (Postgres + pgvector)
+- Cas d'usage : veille quotidienne sur les nouveaux repos GitHub d'agents IA, résumés et filtrés selon mes centres d'intérêt, envoyés par mail ou Telegram
+- Déployé sur le VPS (Docker)
+
+**Ce que ça apprend :** la mémoire long terme, la planification, l'intégration dans une infra réelle.
+
+---
+
+## 4. Multi-agents : orchestrateur + sous-agents
+
+**Objectif :** comprendre pourquoi « un agent qui fait tout se trompe partout ».
+
+- Un agent orchestrateur qui découpe la tâche et délègue
+- 2–3 sous-agents spécialisés, chacun avec son contexte et ses outils limités
+- Passage de relais et synthèse des résultats
+
+**Ce que ça apprend :** la gestion du contexte, la délégation, les limites des systèmes multi-agents.
+
+---
+
+## Ressources
+
+- [AI Agents for Beginners](https://github.com/microsoft/ai-agents-for-beginners) (Microsoft)
+- [MCP for Beginners](https://github.com/microsoft/mcp-for-beginners) (Microsoft)
+- [Anthropic Skills](https://github.com/anthropics/skills)
+- [Documentation Claude : tool use](https://docs.claude.com/en/docs/agents-and-tools/tool-use/overview)
+- [Model Context Protocol](https://modelcontextprotocol.io)
+
+## Avancement
+
+- [ ] 1. Mini agent from scratch
+- [ ] 2. Serveur MCP
+- [ ] 3. Agent avec mémoire et déclencheur
+- [ ] 4. Multi-agents
