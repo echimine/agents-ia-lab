@@ -8,6 +8,10 @@ const client = new OpenAI({
   apiKey: 'local',
 });
 
+export enum ModelName {
+  QWEN3_4B = 'Qwen3-4B-Instruct-2507-4bit',
+  QWEN3_30B = 'Qwen3-30B-A3B-Instruct-2507-4bit',
+}
 export enum ToolsName {
   GET_CURRENT_WEATHER = 'get_current_weather',
 }
@@ -60,7 +64,7 @@ const tools: ChatCompletionTool[] = [
 ];
 
 const response = await client.chat.completions.create({
-  model: 'qwen3-4B-instruct-2507-4bit',
+  model: ModelName.QWEN3_30B,
   messages: messages,
   tools: tools,
   tool_choice: 'auto',
@@ -97,7 +101,7 @@ response.choices.forEach((choice) => {
 });
 
 const finalResponse = await client.chat.completions.create({
-  model: 'qwen3-4B-instruct-2507-4bit',
+  model: ModelName.QWEN3_30B,
   messages,
   tools,
 });
