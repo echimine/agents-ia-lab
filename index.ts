@@ -21,7 +21,10 @@ const rl = readline.createInterface({ input, output });
 const messages: LlmMessage[] = [
   {
     role: 'system',
-    content: 'You are an assistant that always answers in French.',
+    content:
+      'You are an assistant that always answers in French. ' +
+      // sans la date, le modèle cherche des informations périmées
+      `Today's date is ${new Date().toLocaleDateString('en-CA')}.`,
   },
 ];
 
@@ -34,6 +37,15 @@ const limitInstruction: LlmMessage = {
     'Answer only with the information already obtained. If some is missing, ' +
     'clearly say that you could not retrieve it. Never make up data.',
 };
+
+async function askConfirmation(action: string): Promise<boolean> {
+  // rend visibles les caractères invisibles, qui pourraient masquer une partie de la commande
+  const visible = action.replace(/[^\P{C}\n]/gu, (char) =>
+    `\\u{${char.codePointAt(0)!.toString(16)}}`,
+  );
+  const answer = await rl.question(`\nThe agent wants to run:\n${visible}\nAllow? [y/N] `);
+  return ['y', 'yes'].includes(answer.trim().toLowerCase());
+}
 
 // message → modèle → outils → modèle → ... jusqu'à une réponse en texte
 async function generateReply(): Promise<string> {
@@ -54,7 +66,7 @@ async function generateReply(): Promise<string> {
         messages.push({
           role: 'tool',
           toolCallId: call.id,
-          content: JSON.stringify(await executeTool(call)),
+          content: JSON.stringify(await executeTool(call, askConfirmation)),
         });
       }
       continue;

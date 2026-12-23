@@ -54,6 +54,32 @@ test('run reports every error at once', async () => {
     assert.match(error, expected);
 });
 
+test('a sensitive tool only runs once approved', async () => {
+  let runs = 0;
+  const sensitive = defineTool({
+    name: 'sensitive',
+    description: 'Sensitive tool',
+    schema: z.strictObject({ command: z.string() }),
+    confirm: (params) => params.command,
+    execute: async () => ++runs,
+  });
+  const args = { command: 'ls' };
+  const asked: string[] = [];
+  const answer = (value: boolean) => async (action: string) => {
+    asked.push(action);
+    return value;
+  };
+
+  assert.match(JSON.stringify(await sensitive.run(args)), /refused/);
+  assert.match(JSON.stringify(await sensitive.run(args, answer(false))), /refused/);
+  // des arguments invalides ne dérangent pas l'utilisateur
+  await sensitive.run({}, answer(true));
+  assert.equal(runs, 0);
+
+  assert.equal(await sensitive.run(args, answer(true)), 1);
+  assert.deepEqual(asked, ['ls', 'ls']);
+});
+
 test('parameters is a strict JSON Schema for the model', () => {
   const schema = tool.parameters as any;
   assert.equal(schema.type, 'object');

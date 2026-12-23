@@ -16,6 +16,10 @@ test('executeTool runs a known tool', async () => {
   assert.match((result as { content: string }).content, /agents-ia-lab/);
 });
 
+test('executeTool never runs a command without approval', async () => {
+  assert.match(await errorFor('run_command', '{"command":"echo hi"}'), /refused/);
+});
+
 test('executeTool returns errors instead of throwing', async () => {
   assert.match(await errorFor('nope', '{}'), /unknown tool/);
   assert.match(await errorFor('read_file', '{oops'), /invalid arguments/);
