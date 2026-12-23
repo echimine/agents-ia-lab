@@ -4,6 +4,27 @@ Labo perso pour apprendre comment fonctionnent les agents IA, en les construisan
 
 Le principe : chaque étape s'appuie sur la précédente. On commence par une boucle d'agent minimale, puis on ajoute les outils, la mémoire, les déclencheurs et enfin la coordination de plusieurs agents.
 
+## Lancer l'agent
+
+Il faut Node.js 24 et un serveur compatible OpenAI sur `http://127.0.0.1:8000` (ici oMLX).
+
+```bash
+npm install
+npm run dev     # discuter avec l'agent, « exit » pour quitter
+npm run build   # vérifier les types
+npm test        # lancer les tests, sans modèle
+```
+
+La recherche web demande une clé [Tavily](https://tavily.com) dans un fichier `.env` : `TAVILY_API_KEY=...`
+
+| Dossier | Contenu |
+|---|---|
+| `index.ts`, `agent.ts` | La conversation dans le terminal, et la boucle d'agent |
+| `client-ia/` | L'interface `IaLlmService` et ses implémentations (`providers/`) |
+| `tools/` | Un fichier par outil |
+| `bench/` | Comparatif de modèles : `npm run bench -- QWEN3_30B 1-fix-bug` (macOS) |
+| `tests/` | Les tests |
+
 ---
 
 ## 1. Mini agent from scratch (sans framework)
@@ -11,12 +32,12 @@ Le principe : chaque étape s'appuie sur la précédente. On commence par une bo
 **Objectif :** comprendre le « harness », la couche autour du modèle qui fait vraiment le travail.
 
 - Une boucle : `message → modèle → appel d'outil (ou non) → continuer ou s'arrêter`
-- 3 outils : lire un fichier, exécuter une commande, chercher sur le web
+- Des outils : lire et écrire un fichier, exécuter une commande, chercher sur le web, météo
 - Validation des arguments avant d'exécuter un outil
 - Condition d'arrêt + limite de tours / de tokens (sinon l'agent peut répéter une erreur en boucle)
 - Gestion des erreurs d'outils renvoyées au modèle
 
-**Stack :** TypeScript + API Claude (tool use), ~150 lignes.
+**Stack :** TypeScript + SDK OpenAI, avec un modèle local (Qwen3-30B-A3B) servi par oMLX.
 
 **Ce que ça apprend :** la boucle agentique, le tool calling, le contrôle des coûts.
 
