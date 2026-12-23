@@ -1,8 +1,7 @@
 import OpenAI from 'openai';
 import type {
-  ChatCompletion,
-  ChatCompletionMessage,
   ChatCompletionMessageParam,
+  ChatCompletionMessageToolCall,
   ChatCompletionTool,
 } from 'openai/resources/index.mjs';
 import * as readline from 'node:readline/promises';
@@ -12,6 +11,10 @@ const client = new OpenAI({
   baseURL: 'http://127.0.0.1:8000/v1',
   apiKey: 'local',
 });
+
+// garde-fous, comptés pour chaque message de l'utilisateur
+const maxTurns = 5; // nombre de séries d'appels d'outils
+const maxTokens = 20_000; // total consommé (entrée + sortie), vérifié entre deux appels
 
 const rl = readline.createInterface({ input, output });
 
@@ -27,7 +30,7 @@ export enum ToolsName {
 const messages: ChatCompletionMessageParam[] = [
   {
     role: 'developer',
-    content: 'tu es un assistant qui répond en français',
+    content: 'You are an assistant that always answers in French.',
   },
 ];
 
@@ -37,14 +40,14 @@ const tools: ChatCompletionTool[] = [
     function: {
       name: ToolsName.SEARCH_CITY,
       description:
-        'Cherche une ville par son nom et renvoie les correspondances avec leurs coordonnées. ' +
-        'À appeler AVANT get_current_weather. Si plusieurs villes correspondent, choisis grâce à la région/département.',
+        'Search for a city by name and return the matches with their coordinates. ' +
+        'Call this BEFORE get_current_weather. If several cities match, pick one using the region/department.',
       parameters: {
         type: 'object',
         properties: {
           name: {
             type: 'string',
-            description: 'Nom de la ville seul, ex. "Moutiers"',
+            description: 'City name only, e.g. "Moutiers"',
           },
         },
         required: ['name'],
@@ -56,7 +59,7 @@ const tools: ChatCompletionTool[] = [
     function: {
       name: ToolsName.GET_CURRENT_WEATHER,
       description:
-        'Météo actuelle à des coordonnées GPS (obtenues via search_city).',
+        'Current weather at GPS coordinates (obtained via search_city).',
       parameters: {
         type: 'object',
         properties: {
@@ -87,7 +90,7 @@ async function getCurrentWeather(params: {
     url.searchParams.set('temperature_unit', 'fahrenheit');
 
   const res = await fetch(url);
-  if (!res.ok) return { error: `météo HTTP ${res.status}` };
+  if (!res.ok) return { error: `weather HTTP ${res.status}` };
   const data = await res.json();
   return { current: data.current, units: data.current_units };
 }
@@ -103,98 +106,115 @@ async function searchCity(params: { name: string }) {
   const data = await res.json();
 
   if (!data.results?.length)
-    return { error: `aucune ville trouvée pour "${params.name}"` };
+    return { error: `no city found for "${params.name}"` };
 
   return data.results.map((r: any) => ({
     name: r.name,
     region: r.admin1,
-    departement: r.admin2,
+    department: r.admin2,
     country: r.country_code,
     latitude: r.latitude,
     longitude: r.longitude,
   }));
 }
 
-const accueil = "Bonjour ! Comment je peux t'aider ?";
-console.log(accueil);
-messages.push({ role: 'assistant', content: accueil });
+async function executeTool(
+  tool: ChatCompletionMessageToolCall,
+): Promise<unknown> {
+  if (tool.type !== 'function')
+    return { error: `unsupported tool type: ${tool.type}` };
 
-while (true) {
-  const texte = await rl.question('');
-  if (texte.trim() === 'exit') break;
-
-  messages.push({
-    role: 'user',
-    content: [
-      {
-        type: 'text',
-        text: `${texte}`,
-      },
-    ],
-  });
-
-  const response: ChatCompletion = await client.chat.completions.create({
-    model: ModelName.QWEN3_30B,
-    messages: messages,
-    tools: tools,
-    tool_choice: 'auto',
-    reasoning_effort: 'none',
-  });
-
-  let message = response.choices[0]?.message;
-  if (!message) {
-    break;
+  let params: any;
+  try {
+    params = JSON.parse(tool.function.arguments);
+  } catch (e) {
+    return { error: `invalid arguments: ${String(e)}` };
   }
-  messages.push(message);
 
-  // tant que le modèle demande des outils, on les exécute et on le rappelle
-  while (message.tool_calls?.length) {
-    for (let tool of message.tool_calls) {
-      let result: unknown;
-      if (tool.type == 'function') {
-        try {
-          const params = JSON.parse(tool.function.arguments);
-          switch (tool.function.name) {
-            case ToolsName.GET_CURRENT_WEATHER:
-              result = await getCurrentWeather(params);
-              break;
-            case ToolsName.SEARCH_CITY:
-              result = await searchCity(params);
-              break;
-            default:
-              result = { error: `outil inconnu : ${tool.function.name}` };
-              break;
-          }
-        } catch (e) {
-          result = { error: `arguments invalides : ${String(e)}` };
-        }
+  try {
+    switch (tool.function.name) {
+      case ToolsName.GET_CURRENT_WEATHER:
+        return await getCurrentWeather(params);
+      case ToolsName.SEARCH_CITY:
+        return await searchCity(params);
+      default:
+        return { error: `unknown tool: ${tool.function.name}` };
+    }
+  } catch (e) {
+    return { error: `tool ${tool.function.name} failed: ${String(e)}` };
+  }
+}
+
+// envoyée seulement au dernier tour, jamais gardée dans l'historique :
+// sans elle, le modèle invente les données qu'il n'a pas pu récupérer
+const limitInstruction: ChatCompletionMessageParam = {
+  role: 'system',
+  content:
+    'Tool call limit reached: you can no longer use any tools. ' +
+    'Answer only with the information already obtained. If some is missing, ' +
+    'clearly say that you could not retrieve it. Never make up data.',
+};
+
+// message → modèle → outils → modèle → ... jusqu'à une réponse en texte
+async function generateReply(): Promise<string> {
+  let tokens = 0;
+
+  for (let turns = 0; ; turns++) {
+    // limite atteinte : on ne propose plus d'outils, le modèle doit conclure
+    const isLastTurn = turns >= maxTurns || tokens >= maxTokens;
+
+    const response = await client.chat.completions.create({
+      model: ModelName.QWEN3_30B,
+      messages: isLastTurn ? [...messages, limitInstruction] : messages,
+      reasoning_effort: 'none',
+      ...(isLastTurn ? {} : { tools, tool_choice: 'auto' as const }),
+    });
+    tokens += response.usage?.total_tokens ?? 0;
+
+    const message = response.choices[0]?.message;
+
+    if (message?.tool_calls?.length && !isLastTurn) {
+      messages.push(message);
+      for (const tool of message.tool_calls) {
         messages.push({
           role: 'tool',
           tool_call_id: tool.id,
-          content: JSON.stringify(result),
+          content: JSON.stringify(await executeTool(tool)),
         });
       }
+      continue;
     }
 
-    // tous les outils ont tourné : on rappelle le modèle avec leurs résultats
-    const finalResponse = await client.chat.completions.create({
-      model: ModelName.QWEN3_30B,
-      messages,
-      tools,
-    });
-
-    const nextMessage = finalResponse.choices[0]?.message;
-    if (!nextMessage) {
-      break;
-    }
-    message = nextMessage;
-    messages.push(message);
+    // on n'ajoute que le texte : un appel d'outil sans résultat
+    // rendrait l'historique invalide
+    const reply =
+      message?.content ||
+      (isLastTurn
+        ? '(limit reached: the agent stopped without an answer)'
+        : '(the model returned an empty answer)');
+    messages.push({ role: 'assistant', content: reply });
+    return reply;
   }
+}
 
-  // plus d'outil demandé : le modèle a répondu avec du texte
-  process.stdout.write('\n');
-  process.stdout.write(`${message.content}`);
-  process.stdout.write('\n');
+const greeting = 'Hi! How can I help you?';
+console.log(greeting);
+messages.push({ role: 'assistant', content: greeting });
+
+while (true) {
+  const userInput = await rl.question('');
+  if (userInput.trim() === 'exit') break;
+
+  const historyLength = messages.length;
+  messages.push({ role: 'user', content: userInput });
+
+  try {
+    console.log(`\n${await generateReply()}`);
+  } catch (e) {
+    // modèle injoignable : on retire l'échange raté pour garder un historique propre
+    messages.length = historyLength;
+    console.error(`\nError while calling the model: ${String(e)}`);
+  }
 }
 
 rl.close();
