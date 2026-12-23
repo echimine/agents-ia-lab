@@ -32,7 +32,7 @@ La recherche web demande une clé [Tavily](https://tavily.com) dans un fichier `
 **Objectif :** comprendre le « harness », la couche autour du modèle qui fait vraiment le travail.
 
 - Une boucle : `message → modèle → appel d'outil (ou non) → continuer ou s'arrêter`
-- Des outils : lire et écrire un fichier, exécuter une commande, chercher sur le web, météo
+- 8 outils : lire, écrire et fouiller un fichier, exécuter une commande, chercher sur le web, lire une page, trouver une ville, météo
 - Validation des arguments avant d'exécuter un outil
 - Condition d'arrêt + limite de tours / de tokens (sinon l'agent peut répéter une erreur en boucle)
 - Gestion des erreurs d'outils renvoyées au modèle
@@ -90,7 +90,7 @@ La recherche web demande une clé [Tavily](https://tavily.com) dans un fichier `
 
 ## Avancement
 
-- [ ] 1. Mini agent from scratch
+- [x] 1. Mini agent from scratch
 - [ ] 2. Serveur MCP
 - [ ] 3. Agent avec mémoire et déclencheur
 - [ ] 4. Multi-agents
