@@ -1,11 +1,15 @@
 import type OpenAI from 'openai';
 import type { ChatCompletionMessageParam } from 'openai/resources/index.mjs';
-import type {
-  IaLlmService,
-  LlmMessage,
-  LlmReply,
-  LlmTool,
+import {
+  InvalidToolCallError,
+  type IaLlmService,
+  type LlmMessage,
+  type LlmReply,
+  type LlmTool,
 } from '../IaLlmService.js';
+
+// longueur maximale d'une réponse : arrête un modèle qui se répète sans fin
+const maxReplyTokens = 8_192;
 
 // adapter : traduit nos types vers l'API OpenAI, et sa réponse vers nos types.
 // Marche avec tout serveur compatible OpenAI (oMLX, OpenAI...)
@@ -20,6 +24,7 @@ export class OpenAiLlmService implements IaLlmService {
       model: this.model,
       messages: messages.map(toOpenAiMessage),
       reasoning_effort: 'none',
+      max_tokens: maxReplyTokens,
       ...(tools.length
         ? {
             tools: tools.map(({ name, description, parameters }) => ({
@@ -31,7 +36,14 @@ export class OpenAiLlmService implements IaLlmService {
         : {}),
     });
 
-    const message = response.choices[0]?.message;
+    // oMLX peut répondre « 200 OK » avec une erreur à la place de la réponse
+    const { error } = response as { error?: { message?: string; code?: string } };
+    if (error?.code === 'invalid_tool_call')
+      throw new InvalidToolCallError(error.message);
+    if (error) throw new Error(error.message ?? 'unknown server error');
+
+    const choice = response.choices[0];
+    const message = choice?.message;
     return {
       text: message?.content ?? '',
       toolCalls: (message?.tool_calls ?? []).flatMap((call) =>
@@ -46,6 +58,7 @@ export class OpenAiLlmService implements IaLlmService {
           : [],
       ),
       tokens: response.usage?.total_tokens ?? 0,
+      truncated: choice?.finish_reason === 'length',
     };
   }
 }

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type OpenAI from 'openai';
+import { InvalidToolCallError } from '../../../client-ia/IaLlmService.js';
 import { OpenAiLlmService } from '../../../client-ia/providers/OpenAiLlmService.js';
 
 // faux client : enregistre la requête et renvoie une réponse choisie
@@ -42,6 +43,7 @@ test('chat translates messages, tools and tool calls', async () => {
     text: '',
     toolCalls: [{ id: '2', name: 'read_file', arguments: '{}' }],
     tokens: 42,
+    truncated: false,
   });
   assert.equal(requests[0].model, 'my-model');
   assert.deepEqual(requests[0].messages, [
@@ -55,7 +57,21 @@ test('chat translates messages, tools and tool calls', async () => {
 test('chat sends no tools when none are given, and survives an empty reply', async () => {
   const { service, requests } = setup({ choices: [] });
   const reply = await service.chat([{ role: 'user', content: 'hi' }]);
-  assert.deepEqual(reply, { text: '', toolCalls: [], tokens: 0 });
+  assert.deepEqual(reply, { text: '', toolCalls: [], tokens: 0, truncated: false });
   assert.equal('tools' in requests[0], false);
   assert.equal('tool_choice' in requests[0], false);
+});
+
+test('chat reports a cut answer', async () => {
+  const { service } = setup({
+    choices: [{ message: { content: '1,1,1' }, finish_reason: 'length' }],
+  });
+  assert.equal((await service.chat([])).truncated, true);
+});
+
+test('chat turns an error sent with a 200 status into an exception', async () => {
+  const invalid = setup({ error: { message: 'bad call', code: 'invalid_tool_call' } });
+  await assert.rejects(invalid.service.chat([]), InvalidToolCallError);
+  const other = setup({ error: { message: 'out of memory' } });
+  await assert.rejects(other.service.chat([]), /out of memory/);
 });

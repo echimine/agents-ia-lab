@@ -1,17 +1,22 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { generateReply } from '../agent.js';
-import type { IaLlmService, LlmMessage, LlmReply } from '../client-ia/IaLlmService.js';
+import {
+  InvalidToolCallError,
+  type IaLlmService,
+  type LlmMessage,
+  type LlmReply,
+} from '../client-ia/IaLlmService.js';
 
 const call = { id: '1', name: 'unknown_tool', arguments: '{}' };
 
 // faux modèle : on choisit sa réponse selon la présence d'outils
-function fakeLlm(answer: (hasTools: boolean) => LlmReply) {
+function fakeLlm(answer: (hasTools: boolean) => Omit<LlmReply, 'truncated'> & { truncated?: boolean }) {
   const requests: LlmMessage[][] = [];
   const llm: IaLlmService = {
     async chat(messages, tools) {
       requests.push([...messages]);
-      return answer(Boolean(tools?.length));
+      return { truncated: false, ...answer(Boolean(tools?.length)) };
     },
   };
   return { llm, requests };
@@ -45,4 +50,35 @@ test('the token budget also stops the agent', async () => {
 test('an empty answer gives a clear message', async () => {
   const { llm } = fakeLlm(() => ({ text: '', toolCalls: [], tokens: 1 }));
   assert.match((await generateReply(llm, [], async () => true)).text, /empty answer/);
+});
+
+test('an invalid tool call is retried, without leaving a trace in the history', async () => {
+  let calls = 0;
+  const { llm, requests } = fakeLlm(() => {
+    if (++calls === 1) throw new InvalidToolCallError('bad JSON');
+    return { text: 'done', toolCalls: [], tokens: 1 };
+  });
+  const messages: LlmMessage[] = [{ role: 'user', content: 'hi' }];
+  assert.equal((await generateReply(llm, messages, async () => true)).text, 'done');
+  assert.match(requests[1]?.at(-1)?.content ?? '', /not valid JSON/);
+  assert.deepEqual(messages.slice(1), [{ role: 'assistant', content: 'done' }]);
+});
+
+test('retries are limited, and other errors are not retried', async () => {
+  const invalid = fakeLlm(() => {
+    throw new InvalidToolCallError('bad JSON');
+  });
+  await assert.rejects(generateReply(invalid.llm, [], async () => true), /bad JSON/);
+  assert.equal(invalid.requests.length, 3);
+
+  const down = fakeLlm(() => {
+    throw new Error('connection error');
+  });
+  await assert.rejects(generateReply(down.llm, [], async () => true), /connection/);
+  assert.equal(down.requests.length, 1);
+});
+
+test('a cut answer is marked as such', async () => {
+  const { llm } = fakeLlm(() => ({ text: '1,1', toolCalls: [], tokens: 1, truncated: true }));
+  assert.match((await generateReply(llm, [], async () => true)).text, /answer cut/);
 });

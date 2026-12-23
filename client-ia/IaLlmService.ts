@@ -20,7 +20,11 @@ export type LlmReply = {
   text: string;
   toolCalls: LlmToolCall[];
   tokens: number; // entrée + sortie
+  truncated: boolean; // réponse coupée car trop longue
 };
+
+// le modèle a écrit un appel d'outil illisible : on peut lui redemander
+export class InvalidToolCallError extends Error {}
 
 // le contrat que chaque fournisseur (OpenAI, Claude...) doit remplir
 export interface IaLlmService {
