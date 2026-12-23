@@ -6,7 +6,8 @@
   "scripts": {
     "build": "tsc --noEmit",
     "test": "tsx --test 'tests/**/*.test.ts'",
-    "dev": "tsx --env-file-if-exists=.env index.ts"
+    "dev": "tsx --env-file-if-exists=.env index.ts",
+    "bench": "tsx bench/run.ts"
   },
   "repository": {
     "type": "git",

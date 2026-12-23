@@ -4,6 +4,7 @@ import { readFileTool } from './readFile.js';
 import { runCommandTool } from './runCommand.js';
 import { searchCityTool } from './searchCity.js';
 import { searchWebTool } from './searchWeb.js';
+import { writeFileTool } from './writeFile.js';
 import type { AskConfirmation, Tool } from './Tool.js';
 
 // pour ajouter un outil : créer son fichier, puis l'ajouter ici
@@ -13,6 +14,7 @@ export const tools: Tool[] = [
   readFileTool,
   runCommandTool,
   searchWebTool,
+  writeFileTool,
 ];
 
 // ne lève jamais d'erreur : tout échec est renvoyé au modèle

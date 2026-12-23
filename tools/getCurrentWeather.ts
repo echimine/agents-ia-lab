@@ -7,7 +7,7 @@ const schema = z.strictObject({
   unit: z.enum(['celsius', 'fahrenheit']).optional(),
 });
 
-async function getCurrentWeather(params: z.output<typeof schema>) {
+export async function getCurrentWeather(params: z.output<typeof schema>) {
   const url = new URL('https://api.open-meteo.com/v1/forecast');
   url.searchParams.set('latitude', String(params.latitude));
   url.searchParams.set('longitude', String(params.longitude));

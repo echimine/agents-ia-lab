@@ -1,6 +1,6 @@
 import * as fs from 'node:fs/promises';
-import * as path from 'node:path';
 import * as z from 'zod';
+import { resolveInProject } from './projectPath.js';
 import { defineTool } from './Tool.js';
 
 const schema = z.strictObject({
@@ -33,22 +33,10 @@ export async function readFile(
   params: z.output<typeof schema>,
   root = process.cwd(),
 ): Promise<ReadFileResult> {
-  // realpath suit les liens symboliques : on contrôle le vrai emplacement
-  const realRoot = await fs.realpath(root);
-  let file: string;
-  try {
-    file = await fs.realpath(path.resolve(realRoot, params.path));
-  } catch {
-    return { error: `file not found: ${params.path}` };
-  }
-
-  const relative = path.relative(realRoot, file);
-  const parts = relative.toLowerCase().split(path.sep);
-  if (parts[0] === '..' || path.isAbsolute(relative))
-    return { error: 'access denied: path is outside the project folder' };
-  // les secrets ne doivent jamais arriver dans le contexte du modèle
-  if (parts.some((part) => part === '.git' || part.startsWith('.env')))
-    return { error: 'access denied: protected file' };
+  const target = await resolveInProject(params.path, root);
+  if (!target.ok) return { error: target.error };
+  if (!target.exists) return { error: `file not found: ${params.path}` };
+  const { file, relative } = target;
 
   const stats = await fs.stat(file);
   if (!stats.isFile()) return { error: `not a file: ${params.path}` };

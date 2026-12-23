@@ -2,7 +2,10 @@ import * as z from 'zod';
 import type { LlmTool } from '../client-ia/IaLlmService.js';
 
 // montre l'action à l'utilisateur et renvoie true s'il accepte
-export type AskConfirmation = (action: string) => Promise<boolean>;
+export type AskConfirmation = (
+  action: string,
+  tool: string,
+) => Promise<boolean>;
 
 export type Tool = LlmTool & {
   // reçoit les arguments bruts du modèle, et les valide avant d'exécuter
@@ -16,7 +19,7 @@ export function defineTool<S extends z.ZodObject>(definition: {
   description: string;
   schema: S; // z.strictObject, pour refuser les paramètres inconnus
   // pour un outil sensible : le texte à faire approuver par l'utilisateur
-  confirm?: (params: z.output<S>) => string;
+  confirm?: (params: z.output<S>) => string | Promise<string>;
   execute: (params: z.output<S>) => Promise<unknown>;
 }): Tool {
   const { name, description, schema, confirm, execute } = definition;
@@ -30,7 +33,7 @@ export function defineTool<S extends z.ZodObject>(definition: {
         return { error: `invalid arguments:\n${z.prettifyError(result.error)}` };
 
       // sans moyen de demander, on refuse
-      if (confirm && !(await ask?.(confirm(result.data))))
+      if (confirm && !(await ask?.(await confirm(result.data), name)))
         return {
           error: 'refused by the user. Do not retry, ask them what to do instead.',
         };
