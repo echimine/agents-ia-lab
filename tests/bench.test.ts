@@ -3,34 +3,41 @@ import * as fs from 'node:fs/promises';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { test } from 'node:test';
-import { isSafeCommand } from '../bench/isSafeCommand.js';
+import { sandboxProfile } from '../bench/sandbox.js';
 import { tasks } from '../bench/tasks.js';
+import { runCommand, setSandbox } from '../tools/runCommand.js';
 
-test('isSafeCommand only accepts known harmless commands', () => {
-  for (const command of [
-    'ls -la',
-    'grep "c-4120" server.log | grep refused',
-    "sed -n '10,20p' server.log",
-    'node --test 2>&1',
-    'node stats.ts',
-  ])
-    assert.equal(isSafeCommand(command), true, command);
-  for (const command of [
-    'rm -rf .',
-    'ls; rm a',
-    'ls & rm a',
-    'ls && rm a',
-    'cat /etc/hosts',
-    'cat ../a',
-    'cat ~/.zshrc',
-    'echo a > b',
-    'echo $(rm a)',
-    'echo `rm a`',
-    'ls\nrm a',
-    'node -e "x"',
-    'curl example.com',
-  ])
-    assert.equal(isSafeCommand(command), false, command);
+test('the sandbox accepts normal work and blocks the rest', { skip: process.platform !== 'darwin' }, async () => {
+  const base = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'bench-sandbox-')));
+  const folder = path.join(base, 'work');
+  await fs.mkdir(folder);
+  await fs.writeFile(path.join(folder, 'a.ts'), 'console.log("ran" as string);\n');
+  setSandbox({ folder, profile: sandboxProfile(folder) });
+  const run = async (command: string) => runCommand({ command: `cd "${folder}" && ${command}` });
+
+  try {
+    for (const [command, expected] of [
+      ['find . -name "a.ts" 2>/dev/null; echo ok', /a\.ts\nok/],
+      ["python3 - <<'EOF'\nopen('b.txt','w').write('hello')\nEOF\ncat b.txt", /hello/],
+      ["sed -i '' 's/hello/bye/' b.txt && cat b.txt", /bye/],
+      ['node a.ts', /ran/],
+    ] as const)
+      assert.match((await run(command)).output, expected, command);
+
+    for (const command of [
+      'echo x > ../outside.txt',
+      `ls "${os.homedir()}"`,
+      `cat "${path.resolve('package.json')}"`,
+      'curl -sS -m 3 http://127.0.0.1:8000/v1/models',
+      `kill -0 ${process.pid}`,
+      'open -h',
+    ])
+      assert.notEqual((await run(command)).exit_code, 0, command);
+    await assert.rejects(fs.access(path.join(base, 'outside.txt')));
+  } finally {
+    setSandbox(null);
+    await fs.rm(base, { recursive: true });
+  }
 });
 
 // les contrôles doivent rejeter les fichiers de départ, et accepter une bonne solution

@@ -27,14 +27,23 @@ function safeEnv(): NodeJS.ProcessEnv {
   );
 }
 
+// si un profil est défini, chaque commande tourne dans le bac à sable de macOS
+let sandbox: { profile: string; folder: string } | null = null;
+export function setSandbox(value: typeof sandbox): void {
+  sandbox = value;
+}
+
 export function runCommand(
   params: z.output<typeof schema>,
   timeout = defaultTimeout,
 ): Promise<RunCommandResult> {
   return new Promise((resolve) => {
-    const child = spawn(params.command, {
-      shell: true,
-      env: safeEnv(),
+    const [program, args]: [string, string[]] = sandbox
+      ? ['/usr/bin/sandbox-exec', ['-p', sandbox.profile, '/bin/sh', '-c', params.command]]
+      : ['/bin/sh', ['-c', params.command]];
+    const child = spawn(program, args, {
+      // le shell a besoin d'un dossier temporaire où il peut écrire
+      env: { ...safeEnv(), ...(sandbox ? { TMPDIR: sandbox.folder } : {}) },
       stdio: ['ignore', 'pipe', 'pipe'], // pas de saisie : une commande interactive ne bloque pas
       detached: true, // crée un groupe, pour pouvoir arrêter aussi ses sous-processus
     });
