@@ -4,7 +4,8 @@
   "description": "Labo perso pour apprendre comment fonctionnent les agents IA, en les construisant soi-même brique par brique plutôt qu'en empilant des frameworks.",
   "main": "index.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
+    "build": "tsc --noEmit",
+    "test": "tsx --test tools.test.ts",
     "dev": "npx tsx index.ts"
   },
   "repository": {

@@ -6,6 +6,8 @@ import type {
 } from 'openai/resources/index.mjs';
 import * as readline from 'node:readline/promises';
 import { stdin as input, stdout as output } from 'node:process';
+import { readFile } from './readFile.js';
+import { validateArgs } from './validateArgs.js';
 
 const client = new OpenAI({
   baseURL: 'http://127.0.0.1:8000/v1',
@@ -25,6 +27,7 @@ export enum ModelName {
 export enum ToolsName {
   GET_CURRENT_WEATHER = 'get_current_weather',
   SEARCH_CITY = 'search_city',
+  READ_FILE = 'read_file',
 }
 
 const messages: ChatCompletionMessageParam[] = [
@@ -63,11 +66,35 @@ const tools: ChatCompletionTool[] = [
       parameters: {
         type: 'object',
         properties: {
-          latitude: { type: 'number' },
-          longitude: { type: 'number' },
+          latitude: { type: 'number', minimum: -90, maximum: 90 },
+          longitude: { type: 'number', minimum: -180, maximum: 180 },
           unit: { type: 'string', enum: ['celsius', 'fahrenheit'] },
         },
         required: ['latitude', 'longitude'],
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: ToolsName.READ_FILE,
+      description:
+        'Read a text file of the current project. Long files are returned in parts: ' +
+        'if next_start_line is present, call again with start_line set to it to read more.',
+      parameters: {
+        type: 'object',
+        properties: {
+          path: {
+            type: 'string',
+            description: 'Path relative to the project folder, e.g. "README.md"',
+          },
+          start_line: {
+            type: 'integer',
+            minimum: 1,
+            description: 'First line to read (default: 1)',
+          },
+        },
+        required: ['path'],
       },
     },
   },
@@ -124,6 +151,12 @@ async function executeTool(
   if (tool.type !== 'function')
     return { error: `unsupported tool type: ${tool.type}` };
 
+  const definition = tools.find(
+    (t) => t.type === 'function' && t.function.name === tool.function.name,
+  );
+  if (definition?.type !== 'function')
+    return { error: `unknown tool: ${tool.function.name}` };
+
   let params: any;
   try {
     params = JSON.parse(tool.function.arguments);
@@ -131,14 +164,20 @@ async function executeTool(
     return { error: `invalid arguments: ${String(e)}` };
   }
 
+  const errors = validateArgs(definition.function.parameters, params);
+  if (errors.length)
+    return { error: `invalid arguments: ${errors.join('; ')}` };
+
   try {
     switch (tool.function.name) {
       case ToolsName.GET_CURRENT_WEATHER:
         return await getCurrentWeather(params);
       case ToolsName.SEARCH_CITY:
         return await searchCity(params);
+      case ToolsName.READ_FILE:
+        return await readFile(params);
       default:
-        return { error: `unknown tool: ${tool.function.name}` };
+        return { error: `tool not implemented: ${tool.function.name}` };
     }
   } catch (e) {
     return { error: `tool ${tool.function.name} failed: ${String(e)}` };
