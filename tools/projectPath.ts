@@ -42,3 +42,32 @@ export async function resolveInProject(
 
   return { ok: true, file, relative, exists };
 }
+
+const maxFileSize = 1_000_000; // octets
+
+type TextFile =
+  | { ok: true; relative: string; lines: string[] }
+  | { ok: false; error: string };
+
+export async function readTextFile(
+  requested: string,
+  root: string,
+): Promise<TextFile> {
+  const target = await resolveInProject(requested, root);
+  if (!target.ok) return target;
+  if (!target.exists)
+    return { ok: false, error: `file not found: ${requested}` };
+
+  const stats = await fs.stat(target.file);
+  if (!stats.isFile()) return { ok: false, error: `not a file: ${requested}` };
+  if (stats.size > maxFileSize)
+    return { ok: false, error: `file too large (max ${maxFileSize} bytes)` };
+
+  const text = await fs.readFile(target.file, 'utf8');
+  if (text.includes('\0'))
+    return { ok: false, error: 'binary file, cannot be read' };
+
+  const lines = text.split('\n');
+  if (lines.at(-1) === '') lines.pop(); // retour à la ligne final
+  return { ok: true, relative: target.relative, lines };
+}

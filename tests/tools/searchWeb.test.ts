@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
+import { readWebPage } from '../../tools/readWebPage.js';
 import { searchWeb } from '../../tools/searchWeb.js';
 
 // fausse API : aucun appel réseau, aucun crédit consommé
@@ -31,6 +32,17 @@ test('searchWeb sends the query and keeps only useful fields', async () => {
   assert.deepEqual(results, [{ title: 'T', url: 'U', content: 'x'.repeat(1_000) }]);
   assert.equal(JSON.parse(String(request?.body)).query, 'agents');
   assert.equal(new Headers(request?.headers).get('authorization'), 'Bearer fake-key');
+});
+
+test('readWebPage asks for the relevant parts and reports failures', async () => {
+  const params = { url: 'https://example.com/a', question: 'version?' };
+  fakeApi({ results: [{ url: params.url, raw_content: 'x'.repeat(9_000) }] });
+  assert.equal((await readWebPage(params)).content?.length, 6_000);
+  const body = JSON.parse(String(request?.body));
+  assert.deepEqual([body.urls, body.query], [[params.url], 'version?']);
+
+  fakeApi({ results: [], failed_results: [{ error: 'blocked' }] });
+  assert.match((await readWebPage(params)).error ?? '', /blocked/);
 });
 
 test('searchWeb returns clear errors', async () => {
