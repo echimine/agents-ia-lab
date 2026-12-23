@@ -1,6 +1,5 @@
-import * as fs from 'node:fs/promises';
 import * as z from 'zod';
-import { resolveInProject } from './projectPath.js';
+import { readTextFile } from './projectPath.js';
 import { defineTool } from './Tool.js';
 
 const schema = z.strictObject({
@@ -15,7 +14,6 @@ const schema = z.strictObject({
     .describe('First line to read (default: 1)'),
 });
 
-const maxFileSize = 1_000_000; // octets
 const maxLines = 200; // par appel
 const maxChars = 8_000; // par appel, pour ne pas remplir le contexte du modèle
 
@@ -26,6 +24,7 @@ type ReadFileResult = {
   start_line?: number;
   end_line?: number;
   next_start_line?: number;
+  warning?: string;
   content?: string;
 };
 
@@ -33,21 +32,10 @@ export async function readFile(
   params: z.output<typeof schema>,
   root = process.cwd(),
 ): Promise<ReadFileResult> {
-  const target = await resolveInProject(params.path, root);
-  if (!target.ok) return { error: target.error };
-  if (!target.exists) return { error: `file not found: ${params.path}` };
-  const { file, relative } = target;
+  const file = await readTextFile(params.path, root);
+  if (!file.ok) return { error: file.error };
+  const { lines, relative } = file;
 
-  const stats = await fs.stat(file);
-  if (!stats.isFile()) return { error: `not a file: ${params.path}` };
-  if (stats.size > maxFileSize)
-    return { error: `file too large (max ${maxFileSize} bytes)` };
-
-  const text = await fs.readFile(file, 'utf8');
-  if (text.includes('\0')) return { error: 'binary file, cannot be read' };
-
-  const lines = text.split('\n');
-  if (lines.at(-1) === '') lines.pop(); // retour à la ligne final
   const start = params.start_line ?? 1;
   if (start > Math.max(lines.length, 1))
     return { error: `start_line is past the end (${lines.length} lines)` };
@@ -70,7 +58,12 @@ export async function readFile(
     start_line: start,
     end_line: end,
     // indique au modèle comment lire la suite
-    ...(end < lines.length ? { next_start_line: end + 1 } : {}),
+    ...(end < lines.length
+      ? {
+          next_start_line: end + 1,
+          warning: `Only lines ${start}-${end} of ${lines.length} were read.`,
+        }
+      : {}),
     content: selected.join('\n'),
   };
 }

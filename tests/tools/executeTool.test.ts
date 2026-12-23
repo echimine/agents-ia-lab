@@ -20,6 +20,12 @@ test('executeTool never runs a command without approval', async () => {
   assert.match(await errorFor('run_command', '{"command":"echo hi"}'), /refused/);
 });
 
+test('read_web_page needs approval and a web address', async () => {
+  const args = (url: string) => JSON.stringify({ url, question: 'a' });
+  assert.match(await errorFor('read_web_page', args('https://example.com')), /refused/);
+  assert.match(await errorFor('read_web_page', args('file:///etc/hosts')), /at url/);
+});
+
 test('executeTool returns errors instead of throwing', async () => {
   assert.match(await errorFor('nope', '{}'), /unknown tool/);
   assert.match(await errorFor('read_file', '{oops'), /invalid arguments/);

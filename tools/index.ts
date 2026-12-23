@@ -1,8 +1,10 @@
 import type { LlmToolCall } from '../client-ia/IaLlmService.js';
 import { getCurrentWeatherTool } from './getCurrentWeather.js';
 import { readFileTool } from './readFile.js';
+import { readWebPageTool } from './readWebPage.js';
 import { runCommandTool } from './runCommand.js';
 import { searchCityTool } from './searchCity.js';
+import { searchFileTool } from './searchFile.js';
 import { searchWebTool } from './searchWeb.js';
 import { writeFileTool } from './writeFile.js';
 import type { AskConfirmation, Tool } from './Tool.js';
@@ -12,8 +14,10 @@ export const tools: Tool[] = [
   searchCityTool,
   getCurrentWeatherTool,
   readFileTool,
+  searchFileTool,
   runCommandTool,
   searchWebTool,
+  readWebPageTool,
   writeFileTool,
 ];
 
