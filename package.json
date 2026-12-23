@@ -5,7 +5,7 @@
   "main": "index.js",
   "scripts": {
     "build": "tsc --noEmit",
-    "test": "tsx --test tools.test.ts",
+    "test": "tsx --test 'tests/**/*.test.ts'",
     "dev": "npx tsx index.ts"
   },
   "repository": {
@@ -21,7 +21,8 @@
   },
   "homepage": "https://github.com/echimine/agents-ia-lab#readme",
   "dependencies": {
-    "openai": "^7.80.0"
+    "openai": "^7.80.0",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",

@@ -3,45 +3,7 @@ import * as fs from 'node:fs/promises';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { after, before, test } from 'node:test';
-import { readFile } from './readFile.js';
-import { validateArgs } from './validateArgs.js';
-
-const schema = {
-  type: 'object',
-  properties: {
-    name: { type: 'string' },
-    latitude: { type: 'number', minimum: -90, maximum: 90 },
-    line: { type: 'integer' },
-    unit: { type: 'string', enum: ['celsius', 'fahrenheit'] },
-  },
-  required: ['name'],
-};
-
-test('validateArgs accepts valid arguments', () => {
-  const args = { name: 'Moutiers', latitude: 45.4, line: 2, unit: 'celsius' };
-  assert.deepEqual(validateArgs(schema, args), []);
-});
-
-test('validateArgs rejects invalid arguments', () => {
-  const cases: [unknown, RegExp][] = [
-    [null, /JSON object/],
-    [[], /JSON object/],
-    [{}, /missing parameter "name"/],
-    [{ name: 1 }, /type string/],
-    [{ name: 'a', region: 'b' }, /unknown parameter "region"/],
-    [{ name: 'a', toString: 'b' }, /unknown parameter "toString"/],
-    [{ name: 'a', latitude: '45' }, /type number/],
-    [{ name: 'a', latitude: 91 }, /out of range/],
-    [{ name: 'a', line: 1.5 }, /type integer/],
-    [{ name: 'a', unit: 'kelvin' }, /one of/],
-  ];
-  for (const [args, expected] of cases)
-    assert.match(validateArgs(schema, args).join('\n'), expected);
-});
-
-test('validateArgs reports every error at once', () => {
-  assert.equal(validateArgs(schema, { region: 'b', unit: 'x' }).length, 3);
-});
+import { readFile } from '../../tools/readFile.js';
 
 let base: string;
 let root: string;

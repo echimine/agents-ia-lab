@@ -1,0 +1,61 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import type OpenAI from 'openai';
+import { OpenAiLlmService } from '../../../client-ia/providers/OpenAiLlmService.js';
+
+// faux client : enregistre la requête et renvoie une réponse choisie
+function setup(response: unknown) {
+  const requests: any[] = [];
+  const create = async (request: unknown) => {
+    requests.push(request);
+    return response;
+  };
+  const client = { chat: { completions: { create } } } as unknown as OpenAI;
+  return { service: new OpenAiLlmService(client, 'my-model'), requests };
+}
+
+test('chat translates messages, tools and tool calls', async () => {
+  const call = {
+    id: '2',
+    type: 'function',
+    function: { name: 'read_file', arguments: '{}' },
+  };
+  const { service, requests } = setup({
+    choices: [{ message: { content: null, tool_calls: [call] } }],
+    usage: { total_tokens: 42 },
+  });
+
+  const reply = await service.chat(
+    [
+      { role: 'user', content: 'hi' },
+      {
+        role: 'assistant',
+        content: '',
+        toolCalls: [{ id: '1', name: 'read_file', arguments: '{}' }],
+      },
+      { role: 'tool', toolCallId: '1', content: 'result' },
+    ],
+    [{ name: 'read_file', description: 'Read', parameters: {} }],
+  );
+
+  assert.deepEqual(reply, {
+    text: '',
+    toolCalls: [{ id: '2', name: 'read_file', arguments: '{}' }],
+    tokens: 42,
+  });
+  assert.equal(requests[0].model, 'my-model');
+  assert.deepEqual(requests[0].messages, [
+    { role: 'user', content: 'hi' },
+    { role: 'assistant', content: null, tool_calls: [{ ...call, id: '1' }] },
+    { role: 'tool', tool_call_id: '1', content: 'result' },
+  ]);
+  assert.equal(requests[0].tools[0].function.name, 'read_file');
+});
+
+test('chat sends no tools when none are given, and survives an empty reply', async () => {
+  const { service, requests } = setup({ choices: [] });
+  const reply = await service.chat([{ role: 'user', content: 'hi' }]);
+  assert.deepEqual(reply, { text: '', toolCalls: [], tokens: 0 });
+  assert.equal('tools' in requests[0], false);
+  assert.equal('tool_choice' in requests[0], false);
+});

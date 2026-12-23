@@ -1,5 +1,19 @@
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
+import * as z from 'zod';
+import { defineTool } from './Tool.js';
+
+const schema = z.strictObject({
+  path: z
+    .string()
+    .min(1)
+    .describe('Path relative to the project folder, e.g. "README.md"'),
+  start_line: z
+    .int()
+    .min(1)
+    .optional()
+    .describe('First line to read (default: 1)'),
+});
 
 const maxFileSize = 1_000_000; // octets
 const maxLines = 200; // par appel
@@ -16,7 +30,7 @@ type ReadFileResult = {
 };
 
 export async function readFile(
-  params: { path: string; start_line?: number },
+  params: z.output<typeof schema>,
   root = process.cwd(),
 ): Promise<ReadFileResult> {
   // realpath suit les liens symboliques : on contrôle le vrai emplacement
@@ -72,3 +86,12 @@ export async function readFile(
     content: selected.join('\n'),
   };
 }
+
+export const readFileTool = defineTool({
+  name: 'read_file',
+  description:
+    'Read a text file of the current project. Long files are returned in parts: ' +
+    'if next_start_line is present, call again with start_line set to it to read more.',
+  schema,
+  execute: (params) => readFile(params),
+});
