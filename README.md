@@ -22,7 +22,7 @@ La recherche web demande une clé [Tavily](https://tavily.com) dans un fichier `
 | `index.ts`, `agent.ts` | La conversation dans le terminal, et la boucle d'agent |
 | `client-ia/` | L'interface `IaLlmService` et ses implémentations (`providers/`) |
 | `tools/` | Un fichier par outil |
-| `bench/` | Comparatif de modèles : `npm run bench -- QWEN3_30B 1-fix-bug` (macOS) |
+| `bench/` | Comparatif de modèles : `npm run bench -- QWEN4_35B 1-fix-bug high` (macOS), le dernier mot règle la réflexion (`none` par défaut) |
 | `tests/` | Les tests |
 
 ---

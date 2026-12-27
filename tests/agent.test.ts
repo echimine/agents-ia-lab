@@ -82,3 +82,21 @@ test('a cut answer is marked as such', async () => {
   const { llm } = fakeLlm(() => ({ text: '1,1', toolCalls: [], tokens: 1, truncated: true }));
   assert.match((await generateReply(llm, [], async () => true)).text, /answer cut/);
 });
+
+test('the reasoning is kept in the history', async () => {
+  let calls = 0;
+  const { llm, requests } = fakeLlm(() =>
+    ++calls === 1
+      ? { text: '', reasoning: 'r1', toolCalls: [call], tokens: 1 }
+      : { text: 'done', reasoning: 'r2', toolCalls: [], tokens: 1 },
+  );
+  const messages: LlmMessage[] = [{ role: 'user', content: 'hi' }];
+  await generateReply(llm, messages, async () => true);
+  assert.deepEqual(requests[1]?.[1], {
+    role: 'assistant',
+    content: '',
+    reasoning: 'r1',
+    toolCalls: [call],
+  });
+  assert.deepEqual(messages.at(-1), { role: 'assistant', content: 'done', reasoning: 'r2' });
+});

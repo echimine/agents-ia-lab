@@ -7,7 +7,12 @@ export type LlmToolCall = {
 
 export type LlmMessage =
   | { role: 'system' | 'user'; content: string }
-  | { role: 'assistant'; content: string; toolCalls?: LlmToolCall[] }
+  | {
+      role: 'assistant';
+      content: string;
+      toolCalls?: LlmToolCall[];
+      reasoning?: string; // réflexion du modèle, à lui rendre au tour suivant
+    }
   | { role: 'tool'; toolCallId: string; content: string };
 
 export type LlmTool = {
@@ -18,6 +23,7 @@ export type LlmTool = {
 
 export type LlmReply = {
   text: string;
+  reasoning?: string; // absent si le modèle ne réfléchit pas
   toolCalls: LlmToolCall[];
   tokens: number; // entrée + sortie
   truncated: boolean; // réponse coupée car trop longue
