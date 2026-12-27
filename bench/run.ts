@@ -1,4 +1,4 @@
-// usage : npm run bench -- <QWEN3_30B|FLINT> <tâche>
+// usage : npm run bench -- <QWEN3_30B|QWEN4_35B|FLINT> <tâche> [none|low|high|xhigh]
 import OpenAI from 'openai';
 import * as fs from 'node:fs/promises';
 import * as os from 'node:os';
@@ -13,12 +13,14 @@ import { tasks } from './tasks.js';
 
 const runs = 3; // un modèle peut réussir une fois par chance
 
-const [modelKey = '', taskId = ''] = process.argv.slice(2);
+const efforts = ['none', 'low', 'high', 'xhigh'] as const;
+const [modelKey = '', taskId = '', effortArg = 'none'] = process.argv.slice(2);
 const model = ModelName[modelKey as keyof typeof ModelName];
 const task = tasks[taskId];
-if (!model || !task)
+const effort = efforts.find((e) => e === effortArg);
+if (!model || !task || !effort)
   throw new Error(
-    `usage: npm run bench -- <${Object.keys(ModelName).join('|')}> <${Object.keys(tasks).join('|')}>`,
+    `usage: npm run bench -- <${Object.keys(ModelName).join('|')}> <${Object.keys(tasks).join('|')}> [${efforts.join('|')}]`,
   );
 
 const llm = new OpenAiLlmService(
@@ -29,7 +31,10 @@ const llm = new OpenAiLlmService(
     maxRetries: 0,
   }),
   model,
+  effort,
 );
+// avec réflexion, les résultats sont rangés à part
+const label = effort === 'none' ? modelKey : `${modelKey}-${effort}`;
 
 const benchFolder = import.meta.dirname;
 const results = [];
@@ -75,15 +80,15 @@ for (let run = 1; run <= runs; run++) {
   const { text, ...stats } = reply;
   results.push({ run, passed: !error, seconds, ...stats, error, messages });
   console.log(
-    `${modelKey} ${taskId} #${run} ${error ? 'FAIL' : 'PASS'} ${seconds}s ` +
+    `${label} ${taskId} #${run} ${error ? 'FAIL' : 'PASS'} ${seconds}s ` +
       `turns=${stats.turns} tokens=${stats.tokens}` +
       (error ? ` | ${error.replace(/\s+/g, ' ').slice(0, 200)}` : ''),
   );
 }
 
-const output = path.join(benchFolder, 'results', modelKey);
+const output = path.join(benchFolder, 'results', label);
 await fs.mkdir(output, { recursive: true });
 await fs.writeFile(
   path.join(output, `${taskId}.json`),
-  JSON.stringify({ model, task: taskId, results }, null, 2) + '\n',
+  JSON.stringify({ model, effort, task: taskId, results }, null, 2) + '\n',
 );

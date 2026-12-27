@@ -1,5 +1,8 @@
 import type OpenAI from 'openai';
-import type { ChatCompletionMessageParam } from 'openai/resources/index.mjs';
+import type {
+  ChatCompletionMessageParam,
+  ReasoningEffort,
+} from 'openai/resources/index.mjs';
 import {
   InvalidToolCallError,
   type IaLlmService,
@@ -17,13 +20,14 @@ export class OpenAiLlmService implements IaLlmService {
   constructor(
     private readonly client: OpenAI,
     private readonly model: string,
+    private readonly reasoningEffort: ReasoningEffort = 'none',
   ) {}
 
   async chat(messages: LlmMessage[], tools: LlmTool[] = []): Promise<LlmReply> {
     const response = await this.client.chat.completions.create({
       model: this.model,
       messages: messages.map(toOpenAiMessage),
-      reasoning_effort: 'none',
+      reasoning_effort: this.reasoningEffort,
       max_tokens: maxReplyTokens,
       ...(tools.length
         ? {
@@ -44,8 +48,12 @@ export class OpenAiLlmService implements IaLlmService {
 
     const choice = response.choices[0];
     const message = choice?.message;
+    // champ ajouté par oMLX, absent des types d'OpenAI
+    const reasoning = (message as { reasoning_content?: string | null } | undefined)
+      ?.reasoning_content;
     return {
       text: message?.content ?? '',
+      ...(reasoning ? { reasoning } : {}),
       toolCalls: (message?.tool_calls ?? []).flatMap((call) =>
         call.type === 'function'
           ? [
@@ -71,10 +79,16 @@ function toOpenAiMessage(message: LlmMessage): ChatCompletionMessageParam {
       content: message.content,
     };
 
+  const reasoning =
+    message.role === 'assistant' && message.reasoning
+      ? { reasoning_content: message.reasoning }
+      : {};
+
   if (message.role === 'assistant' && message.toolCalls?.length)
     return {
       role: 'assistant',
       content: message.content || null,
+      ...reasoning,
       tool_calls: message.toolCalls.map((call) => ({
         id: call.id,
         type: 'function',
@@ -82,5 +96,5 @@ function toOpenAiMessage(message: LlmMessage): ChatCompletionMessageParam {
       })),
     };
 
-  return { role: message.role, content: message.content };
+  return { role: message.role, content: message.content, ...reasoning };
 }

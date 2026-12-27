@@ -86,11 +86,13 @@ export async function generateReply(
       ? await chatWithRetry(llm, [...messages, limitInstruction])
       : await chatWithRetry(llm, messages, tools);
     tokens += reply.tokens;
+    const reasoning = reply.reasoning ? { reasoning: reply.reasoning } : {};
 
     if (reply.toolCalls.length && !isLastTurn) {
       messages.push({
         role: 'assistant',
         content: reply.text,
+        ...reasoning,
         toolCalls: reply.toolCalls,
       });
       for (const call of reply.toolCalls) {
@@ -111,7 +113,7 @@ export async function generateReply(
         ? '(limit reached: the agent stopped without an answer)'
         : '(the model returned an empty answer)');
     if (reply.truncated) text += '\n(answer cut: too long)';
-    messages.push({ role: 'assistant', content: text });
+    messages.push({ role: 'assistant', content: text, ...reasoning });
     return { text, turns, tokens, limitReached: isLastTurn };
   }
 }

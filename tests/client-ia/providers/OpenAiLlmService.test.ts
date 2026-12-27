@@ -75,3 +75,31 @@ test('chat turns an error sent with a 200 status into an exception', async () =>
   const other = setup({ error: { message: 'out of memory' } });
   await assert.rejects(other.service.chat([]), /out of memory/);
 });
+
+test('chat sets the reasoning effort, and gives the reasoning back to the model', async () => {
+  const requests: any[] = [];
+  const create = async (request: unknown) => {
+    requests.push(request);
+    return { choices: [{ message: { content: 'ok', reasoning_content: 'I think' } }] };
+  };
+  const client = { chat: { completions: { create } } } as unknown as OpenAI;
+
+  await new OpenAiLlmService(client, 'm').chat([]);
+  assert.equal(requests[0].reasoning_effort, 'none');
+
+  const reply = await new OpenAiLlmService(client, 'm', 'high').chat([
+    { role: 'assistant', content: 'a', reasoning: 'r1' },
+    {
+      role: 'assistant',
+      content: '',
+      reasoning: 'r2',
+      toolCalls: [{ id: '1', name: 'read_file', arguments: '{}' }],
+    },
+  ]);
+  assert.equal(requests[1].reasoning_effort, 'high');
+  assert.deepEqual(
+    requests[1].messages.map((m: any) => m.reasoning_content),
+    ['r1', 'r2'],
+  );
+  assert.equal(reply.reasoning, 'I think');
+});
