@@ -9,7 +9,8 @@ import { OpenAiLlmService } from './client-ia/providers/OpenAiLlmService.js';
 // le seul endroit à modifier pour changer de fournisseur ou de modèle
 const llm: IaLlmService = new OpenAiLlmService(
   new OpenAI({ baseURL: 'http://127.0.0.1:8000/v1', apiKey: 'local' }),
-  ModelName.QWEN3_30B,
+  ModelName.QWEN4_35B,
+  'high', // sans réflexion, Qwen4 est moins fiable. Pour QWEN3_30B : 'none'
 );
 
 const rl = readline.createInterface({ input, output });

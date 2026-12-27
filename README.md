@@ -37,7 +37,7 @@ La recherche web demande une clé [Tavily](https://tavily.com) dans un fichier `
 - Condition d'arrêt + limite de tours / de tokens (sinon l'agent peut répéter une erreur en boucle)
 - Gestion des erreurs d'outils renvoyées au modèle
 
-**Stack :** TypeScript + SDK OpenAI, avec un modèle local (Qwen3-30B-A3B) servi par oMLX.
+**Stack :** TypeScript + SDK OpenAI, avec un modèle local (Qwen4-35B-A3B, avec réflexion) servi par oMLX.
 
 **Ce que ça apprend :** la boucle agentique, le tool calling, le contrôle des coûts.
 
