@@ -6,10 +6,17 @@ import { detectPhrases } from './phraseDetector.js';
 import { VoiceDetector } from './voiceDetector.js';
 import { getTextAfterWakeWord, startsWithWakeWord } from './wakeWord.js';
 import { toWav } from './wav.js';
+import { playEndBeep, playStartBeep } from './speaker.js';
 
 // idle : en veille, attend « R2D2 ». listening : attend la question
 type State = 'idle' | 'listening';
 let state = 'idle' as State;
+
+const maxWaitMs = 5_000; // temps pour commencer à poser sa question
+let listeningSince = 0;
+
+// « DEBUG=1 npm run voice » affiche tout ce qui est entendu, même en veille
+const debug = process.env.DEBUG === '1';
 
 const detector = await VoiceDetector.load();
 const stt = new OpenAiSttService(
@@ -18,14 +25,20 @@ const stt = new OpenAiSttService(
   'Hey R2D2',
 );
 
-console.log('Je t’écoute (Ctrl+C pour quitter)');
+console.log('En veille, dis « Hey R2D2 » (Ctrl+C pour quitter)');
 
 for await (const phrase of detectPhrases(readMicrophone(), detector)) {
   const seconds = phrase.length / 32_000;
-  console.log(`phrase de ${seconds.toFixed(1)} s`);
+
+  // la phrase vient de finir : on recule de sa durée pour savoir quand elle a commencé
+  const startedAt = Date.now() - seconds * 1_000;
+  if (state === 'listening' && startedAt - listeningSince > maxWaitMs) {
+    console.log('Trop tard, retour en veille');
+    state = 'idle';
+  }
 
   const text = await stt.transcribe(toWav(phrase));
-  console.log('→', text);
+  if (debug) console.log(`[${state}] ${seconds.toFixed(1)} s → ${text}`);
 
   let question: string | null;
   if (state === 'idle' || startsWithWakeWord(text)) {
@@ -38,9 +51,13 @@ for await (const phrase of detectPhrases(readMicrophone(), detector)) {
 
   if (question === '') {
     console.log('Oui, je t’écoute !');
+    playStartBeep();
     state = 'listening';
+    listeningSince = Date.now();
   } else {
-    console.log(`question : ${question}`);
+    playEndBeep();
+    console.log(`Question : ${question}`);
+    console.log('En veille');
     state = 'idle';
   }
 }

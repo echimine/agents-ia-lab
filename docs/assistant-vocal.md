@@ -2,7 +2,7 @@
 
 Un assistant du genre Alexa, qui tourne entièrement sur le Mac. On dit « Hey R2D2 », on pose sa question, il répond à voix haute.
 
-**État :** étapes 1 (micro), 2 (VAD) et 3 (wake word) terminées le 2026-12-29, étape 4 (écoute de la question) à faire.
+**État :** étapes 1 à 5 terminées le 2026-12-29 (micro, VAD, wake word, écoute, speech-to-text), étape 6 (cerveau) à faire.
 
 ## Le trajet d'une question
 
@@ -107,6 +107,10 @@ Le programme est dans un seul état à la fois. Le micro tourne toujours, c'est 
 | **Réflexion** | Speech-to-text, puis LLM | La réponse est prête : Parole |
 | **Parole** | Lit la réponse, ignore le micro | Il a fini de parler : Veille |
 
+Deux sons du Mac servent de repères : `Tink` quand il commence à écouter, `Pop` quand il a compris la question. Ils ont été choisis parce que Silero ne les prend pas pour une voix, contrairement à `Glass` ou `Submarine`.
+
+En veille, ce qui est entendu n'est pas affiché. Pour tout voir : `DEBUG=1 npm run voice`.
+
 Le micro est ignoré pendant la parole, sinon l'assistant s'entendrait et pourrait se réveiller tout seul.
 
 En cas d'erreur (oMLX éteint, transcription vide), on revient en Veille.
@@ -135,8 +139,8 @@ On passe à la suivante quand le test est bon.
 - [x] **1. Micro** : une barre de volume bouge dans le terminal quand on parle.
 - [x] **2. VAD** : taper dans ses mains ne fait rien, parler affiche « début » puis « fin ».
 - [x] **3. Wake word** : 20 essais avec « Hey R2D2 », puis 10 minutes de conversation sans le dire, et on compte les erreurs.
-- [ ] **4. Écoute** : on réécoute le WAV, aucun mot n'est coupé.
-- [ ] **5. Speech-to-text** : la question s'affiche en texte.
+- [x] **4. Écoute** : on réécoute le WAV, aucun mot n'est coupé.
+- [x] **5. Speech-to-text** : la question s'affiche en texte.
 - [ ] **6. Cerveau** : Gemma répond en phrases courtes, sans listes ni Markdown.
 - [ ] **7. Voix** : la réponse est lue à voix haute.
 
