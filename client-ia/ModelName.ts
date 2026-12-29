@@ -3,4 +3,5 @@ export enum ModelName {
   QWEN3_30B = 'Qwen3-30B-A3B-Instruct-2507-4bit',
   QWEN4_35B = 'Qwen4-35B-A3B-oQ4e-mtp',
   FLINT = 'flint-v1.1-MLX-4bit',
+  QWEN3_ASR = 'Qwen3-ASR-1.7B-8bit', // speech-to-text
 }

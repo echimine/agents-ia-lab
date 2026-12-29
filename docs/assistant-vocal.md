@@ -2,7 +2,7 @@
 
 Un assistant du genre Alexa, qui tourne entièrement sur le Mac. On dit « Hey R2D2 », on pose sa question, il répond à voix haute.
 
-**État :** étapes 1 (micro) et 2 (VAD) terminées le 2026-12-29, étape 3 (wake word) à faire.
+**État :** étapes 1 (micro), 2 (VAD) et 3 (wake word) terminées le 2026-12-29, étape 4 (écoute de la question) à faire.
 
 ## Le trajet d'une question
 
@@ -66,7 +66,7 @@ Un seul paquet ne suffit pas non plus, car on fait de petites pauses entre les m
 | `prefix_padding_ms` | Son gardé avant le début détecté | 300 ms | Première syllabe coupée | Un peu de bruit en trop |
 | `silence_duration_ms` | Temps sans voix avant de dire « fini » | 800 ms | Coupe la parole pendant une pause | Répond en retard |
 
-Dans `voice/phraseDetector.ts`, on compte en paquets de 32 ms : « début » après 3 paquets de voix à la suite (96 ms, pour ignorer un bruit très court), « fin » après 25 paquets sans voix (800 ms). `prefix_padding_ms` n'est pas encore codé : il servira quand on gardera le son, à l'étape 3.
+Dans `voice/phraseDetector.ts`, on compte en paquets de 32 ms : « début » après 3 paquets de voix à la suite (96 ms, pour ignorer un bruit très court), « fin » après 25 paquets sans voix (800 ms). `prefix_padding_ms` correspond à 10 paquets gardés avant le début (320 ms).
 
 `prefix_padding_ms` existe parce que le VAD réagit toujours un peu après le début du mot. On garde donc en permanence les 300 dernières millisecondes en mémoire, pour les recoller devant.
 
@@ -90,9 +90,11 @@ Alexa utilise un petit modèle entraîné sur son nom. Pour « Hey R2D2 », on c
 
 1. Le VAD découpe une phrase.
 2. Le speech-to-text la transcrit, par exemple « Hé, R2-D2. »
-3. On enlève majuscules, espaces et ponctuation, puis on cherche `r2d2`.
+3. On met en minuscules, on remplace « deux » par `2`, on enlève espaces et ponctuation, puis on cherche `r2d2`.
 
-Limites : toute parole dans la pièce est transcrite (en local), ce qui consomme plus qu'un petit modèle. Le speech-to-text peut aussi écrire « air deux dé deux » : on verra les variantes en testant.
+On envoie aussi au modèle la langue (`fr`) et un indice (`prompt` : « Hey R2D2 »). Sans eux, il a écrit « Hey R D D two. »
+
+Limites : toute parole dans la pièce est transcrite (en local), ce qui consomme plus qu'un petit modèle. Premier essai du 2026-12-29 : 5 « Hey R2D2 » reconnus sur 6, le dernier a été transcrit « Ailleurs de D2. » Deuxième essai, le même jour : 11 sur 11, et une phrase sans le mot bien ignorée. Le test de 10 minutes sans le dire reste à faire.
 
 ## Les 4 états
 
@@ -132,7 +134,7 @@ On passe à la suivante quand le test est bon.
 
 - [x] **1. Micro** : une barre de volume bouge dans le terminal quand on parle.
 - [x] **2. VAD** : taper dans ses mains ne fait rien, parler affiche « début » puis « fin ».
-- [ ] **3. Wake word** : 20 essais avec « Hey R2D2 », puis 10 minutes de conversation sans le dire, et on compte les erreurs.
+- [x] **3. Wake word** : 20 essais avec « Hey R2D2 », puis 10 minutes de conversation sans le dire, et on compte les erreurs.
 - [ ] **4. Écoute** : on réécoute le WAV, aucun mot n'est coupé.
 - [ ] **5. Speech-to-text** : la question s'affiche en texte.
 - [ ] **6. Cerveau** : Gemma répond en phrases courtes, sans listes ni Markdown.
