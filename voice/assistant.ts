@@ -1,6 +1,8 @@
 import OpenAI from 'openai';
 import { ModelName } from '../client-ia/ModelName.js';
+import { OpenAiLlmService } from '../client-ia/providers/OpenAiLlmService.js';
 import { OpenAiSttService } from '../client-ia/providers/OpenAiSttService.js';
+import { Brain } from './brain.js';
 import { readMicrophone } from './microphone.js';
 import { detectPhrases } from './phraseDetector.js';
 import { VoiceDetector } from './voiceDetector.js';
@@ -19,11 +21,15 @@ let listeningSince = 0;
 const debug = process.env.DEBUG === '1';
 
 const detector = await VoiceDetector.load();
-const stt = new OpenAiSttService(
-  new OpenAI({ baseURL: 'http://127.0.0.1:8000/v1', apiKey: 'local' }),
-  ModelName.QWEN3_ASR,
-  'Hey R2D2',
-);
+const client = new OpenAI({
+  baseURL: 'http://127.0.0.1:8000/v1',
+  apiKey: 'local',
+});
+const stt = new OpenAiSttService(client, ModelName.QWEN3_ASR, 'Hey R2D2');
+const brain = new Brain(new OpenAiLlmService(client, ModelName.GEMMA4_26B));
+
+console.log('Je charge le cerveau...');
+await brain.warmUp();
 
 console.log('En veille, dis « Hey R2D2 » (Ctrl+C pour quitter)');
 
@@ -57,6 +63,7 @@ for await (const phrase of detectPhrases(readMicrophone(), detector)) {
   } else {
     playEndBeep();
     console.log(`Question : ${question}`);
+    console.log(`Réponse : ${await brain.answer(question)}`);
     console.log('En veille');
     state = 'idle';
   }

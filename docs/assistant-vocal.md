@@ -2,7 +2,7 @@
 
 Un assistant du genre Alexa, qui tourne entièrement sur le Mac. On dit « Hey R2D2 », on pose sa question, il répond à voix haute.
 
-**État :** étapes 1 à 5 terminées le 2026-12-29 (micro, VAD, wake word, écoute, speech-to-text), étape 6 (cerveau) à faire.
+**État :** étapes 1 à 6 terminées le 2026-12-29 (micro, VAD, wake word, écoute, speech-to-text, cerveau), étape 7 (voix) à faire.
 
 ## Le trajet d'une question
 
@@ -141,7 +141,7 @@ On passe à la suivante quand le test est bon.
 - [x] **3. Wake word** : 20 essais avec « Hey R2D2 », puis 10 minutes de conversation sans le dire, et on compte les erreurs.
 - [x] **4. Écoute** : on réécoute le WAV, aucun mot n'est coupé.
 - [x] **5. Speech-to-text** : la question s'affiche en texte.
-- [ ] **6. Cerveau** : Gemma répond en phrases courtes, sans listes ni Markdown.
+- [x] **6. Cerveau** : Gemma répond en phrases courtes, sans listes ni Markdown.
 - [ ] **7. Voix** : la réponse est lue à voix haute.
 
 Pour l'étape 7, le modèle `Base` n'a pas de voix intégrée : il copie celle d'un court enregistrement. Il faudra une dizaine de secondes de la voix d'Eliott, ou de quelqu'un qui est d'accord.
