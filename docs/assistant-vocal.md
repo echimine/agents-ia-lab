@@ -37,7 +37,7 @@ Un fichier **WAV** contient ces mêmes nombres, avec un petit en-tête qui dit c
 
 Pour chaque paquet, le VAD donne la probabilité, de 0 à 1, qu'il contienne une voix.
 
-Mesurer le volume ne suffit pas. Mesures du 2026-12-29 avec `voice/microphone.ts` :
+Mesurer le volume ne suffit pas. Mesures du 2026-12-29 :
 
 | Son | Volume (RMS) |
 |---|---|
@@ -66,7 +66,7 @@ Un seul paquet ne suffit pas non plus, car on fait de petites pauses entre les m
 | `prefix_padding_ms` | Son gardé avant le début détecté | 300 ms | Première syllabe coupée | Un peu de bruit en trop |
 | `silence_duration_ms` | Temps sans voix avant de dire « fini » | 800 ms | Coupe la parole pendant une pause | Répond en retard |
 
-Dans `voice/microphone.ts`, on compte en paquets de 32 ms : « début » après 3 paquets de voix à la suite (96 ms, pour ignorer un bruit très court), « fin » après 25 paquets sans voix (800 ms). `prefix_padding_ms` n'est pas encore codé : il servira quand on gardera le son, à l'étape 3.
+Dans `voice/phraseDetector.ts`, on compte en paquets de 32 ms : « début » après 3 paquets de voix à la suite (96 ms, pour ignorer un bruit très court), « fin » après 25 paquets sans voix (800 ms). `prefix_padding_ms` n'est pas encore codé : il servira quand on gardera le son, à l'étape 3.
 
 `prefix_padding_ms` existe parce que le VAD réagit toujours un peu après le début du mot. On garde donc en permanence les 300 dernières millisecondes en mémoire, pour les recoller devant.
 
@@ -114,7 +114,8 @@ En cas d'erreur (oMLX éteint, transcription vide), on revient en Veille.
 ```
 voice/
   microphone.ts      donne les paquets de son
-  voiceDetector.ts   voix ou pas voix (VAD)
+  voiceDetector.ts   un score de voix par paquet (Silero VAD)
+  phraseDetector.ts  début et fin de phrase
   wakeWord.ts        « R2D2 » est-il dans la phrase ?
   speaker.ts         joue un son
   assistant.ts       les 4 états
