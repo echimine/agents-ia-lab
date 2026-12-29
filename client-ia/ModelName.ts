@@ -5,4 +5,5 @@ export enum ModelName {
   FLINT = 'flint-v1.1-MLX-4bit',
   GEMMA4_26B = 'gemma-4-26b-a4b-it-4bit',
   QWEN3_ASR = 'Qwen3-ASR-1.7B-8bit', // speech-to-text
+  QWEN3_TTS = 'Qwen3-TTS-12Hz-1.7B-Base-4bit', // text-to-speech
 }

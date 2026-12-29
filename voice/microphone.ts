@@ -7,6 +7,7 @@ export async function* readMicrophone(): AsyncGenerator<Buffer> {
   // chaque argument de la commande est un élément du tableau
   const recorder = spawn('rec', [
     '-q',
+    '-V1', // seulement les erreurs, pas les avertissements
     '-c',
     '1',
     '-r',

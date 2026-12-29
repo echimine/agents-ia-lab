@@ -1,4 +1,8 @@
 import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 // sons du Mac que Silero ne prend pas pour une voix
 const startBeepPath = '/System/Library/Sounds/Tink.aiff';
@@ -17,4 +21,18 @@ export function playEndBeep(): void {
 // joue un son, sans attendre qu'il soit fini
 function playSound(path: string): void {
   spawn('afplay', [path]);
+}
+
+// lit une réponse, et attend qu'elle soit finie
+export async function playSpeech(wav: Buffer): Promise<void> {
+  // afplay ne sait lire qu'un fichier : on en crée un, le temps de la lecture
+  const path = join(tmpdir(), `r2d2-${process.pid}.wav`);
+  await writeFile(path, wav);
+
+  try {
+    const player = spawn('afplay', [path]);
+    await once(player, 'close');
+  } finally {
+    await rm(path, { force: true });
+  }
 }

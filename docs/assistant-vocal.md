@@ -2,7 +2,7 @@
 
 Un assistant du genre Alexa, qui tourne entièrement sur le Mac. On dit « Hey R2D2 », on pose sa question, il répond à voix haute.
 
-**État :** étapes 1 à 6 terminées le 2026-12-29 (micro, VAD, wake word, écoute, speech-to-text, cerveau), étape 7 (voix) à faire.
+**État :** les 7 étapes sont terminées le 2026-12-29 (micro, VAD, wake word, écoute, speech-to-text, cerveau, voix).
 
 ## Le trajet d'une question
 
@@ -98,22 +98,22 @@ Limites : toute parole dans la pièce est transcrite (en local), ce qui consomme
 
 ## Les 4 états
 
-Le programme est dans un seul état à la fois. Le micro tourne toujours, c'est l'état qui décide quoi faire du son.
+Le programme est dans un seul état à la fois. Le micro tourne en Veille et en Écoute, il est coupé le reste du temps.
 
 | État | Ce qu'il fait | Il en sort quand |
 |---|---|---|
 | **Veille** | Cherche « R2D2 » dans chaque phrase | Le mot est trouvé : bip, puis Écoute |
 | **Écoute** | Enregistre la question | 800 ms sans voix : Réflexion. Rien dit en 5 s : Veille |
 | **Réflexion** | Speech-to-text, puis LLM | La réponse est prête : Parole |
-| **Parole** | Lit la réponse, ignore le micro | Il a fini de parler : Veille |
+| **Parole** | Lit la réponse, micro coupé | Il a fini de parler : Veille |
 
 Deux sons du Mac servent de repères : `Tink` quand il commence à écouter, `Pop` quand il a compris la question. Ils ont été choisis parce que Silero ne les prend pas pour une voix, contrairement à `Glass` ou `Submarine`.
 
 En veille, ce qui est entendu n'est pas affiché. Pour tout voir : `DEBUG=1 npm run voice`.
 
-Le micro est ignoré pendant la parole, sinon l'assistant s'entendrait et pourrait se réveiller tout seul.
+Le micro est coupé pendant la réflexion et la parole, sinon l'assistant s'entendrait et pourrait se réveiller tout seul. Il est rouvert au retour en veille.
 
-En cas d'erreur (oMLX éteint, transcription vide), on revient en Veille.
+Si la voix échoue, la réponse reste affichée et on revient en Veille. À faire : la même chose quand oMLX est éteint, aujourd'hui l'assistant plante.
 
 ## Organisation du code (prévue)
 
@@ -124,6 +124,7 @@ voice/
   phraseDetector.ts  début et fin de phrase
   wakeWord.ts        « R2D2 » est-il dans la phrase ?
   speaker.ts         joue un son
+  voiceReference.ts  la voix à imiter
   assistant.ts       les 4 états
 client-ia/
   IaSttService.ts    son → texte
@@ -142,6 +143,8 @@ On passe à la suivante quand le test est bon.
 - [x] **4. Écoute** : on réécoute le WAV, aucun mot n'est coupé.
 - [x] **5. Speech-to-text** : la question s'affiche en texte.
 - [x] **6. Cerveau** : Gemma répond en phrases courtes, sans listes ni Markdown.
-- [ ] **7. Voix** : la réponse est lue à voix haute.
+- [x] **7. Voix** : la réponse est lue à voix haute.
 
-Pour l'étape 7, le modèle `Base` n'a pas de voix intégrée : il copie celle d'un court enregistrement. Il faudra une dizaine de secondes de la voix d'Eliott, ou de quelqu'un qui est d'accord.
+Pour l'étape 7, le modèle `Base` parle sans enregistrement, mais sa voix semble changer à chaque phrase. Pour la fixer, on lui donne une voix à imiter : `audio/voix.wav` et, dans `audio/voix.txt`, le texte exact qui y est dit. Il faut l'accord de la personne enregistrée.
+
+Avec une voix à imiter, le modèle échoue sur les textes très courts (« Oui. » : 6 échecs sur 6). Gemma a donc pour consigne de toujours faire une phrase complète.
