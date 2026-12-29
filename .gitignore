@@ -20,3 +20,6 @@ npm-debug.log*
 # Éditeurs
 .vscode/
 .idea/
+
+# Enregistrements audio (voix)
+audio/

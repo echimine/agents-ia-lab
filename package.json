@@ -22,6 +22,7 @@
   },
   "homepage": "https://github.com/echimine/agents-ia-lab#readme",
   "dependencies": {
+    "onnxruntime-node": "^1.31.1",
     "openai": "^7.80.0",
     "zod": "^4.6.7"
   },
