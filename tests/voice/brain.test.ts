@@ -41,3 +41,21 @@ test('answer remembers the conversation', async () => {
     { role: 'user', content: 'question 2' },
   ]);
 });
+
+test('answer forgets a failed exchange', async () => {
+  const received: LlmMessage[][] = [];
+  const llm: IaLlmService = {
+    async chat(messages) {
+      received.push([...messages]);
+      if (received.length === 1) throw new Error('oMLX éteint');
+      return { text: 'ok', toolCalls: [], tokens: 0, truncated: false };
+    },
+  };
+  const brain = new Brain(llm);
+
+  await assert.rejects(brain.answer('question 1'), /oMLX éteint/);
+  await brain.answer('question 2');
+  assert.deepEqual(received[1]?.slice(1), [
+    { role: 'user', content: 'question 2' },
+  ]);
+});

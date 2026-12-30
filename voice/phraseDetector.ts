@@ -4,11 +4,12 @@ const threshold = 0.5; // à partir de ce score, c'est une voix
 const startFrames = 3; // 96 ms de voix pour dire « début »
 const endFrames = 25; // 800 ms sans voix pour dire « fin »
 const prefixFrames = 10; // 320 ms gardés avant le début
+const maxFrames = 625; // 20 s : au-delà (télé, musique), on coupe
 
 // transforme les paquets de son en débuts et fins de phrase
 export async function* detectPhrases(
   frames: AsyncIterable<Buffer>,
-  detector: VoiceDetector,
+  detector: Pick<VoiceDetector, 'getScore'>,
 ): AsyncGenerator<Buffer> {
   let speaking = false; // une phrase est-elle en cours ?
   let voiceCount = 0;
@@ -38,8 +39,8 @@ export async function* detectPhrases(
       speaking = true;
     }
 
-    // une phrase est en cours, et assez de silence à la suite
-    if (speaking && silenceCount >= endFrames) {
+    // une phrase est en cours, et assez de silence à la suite, ou trop longue
+    if (speaking && (silenceCount >= endFrames || kept.length >= maxFrames)) {
       speaking = false;
       yield Buffer.concat(kept);
 

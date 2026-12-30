@@ -1,15 +1,28 @@
+import { setTimeout } from 'node:timers/promises';
 import OpenAI from 'openai';
 import { ModelName } from '../client-ia/ModelName.js';
 import { OpenAiLlmService } from '../client-ia/providers/OpenAiLlmService.js';
 import { OpenAiSttService } from '../client-ia/providers/OpenAiSttService.js';
 import { OpenAiTtsService } from '../client-ia/providers/OpenAiTtsService.js';
+import { convertCurrencyTool } from '../tools/convertCurrency.js';
+import { getCurrentWeatherTool } from '../tools/getCurrentWeather.js';
+import { readFileTool } from '../tools/readFile.js';
+import { searchCityTool } from '../tools/searchCity.js';
+import { searchFileTool } from '../tools/searchFile.js';
+import { searchWebTool } from '../tools/searchWeb.js';
 import { Brain } from './brain.js';
 import { readMicrophone } from './microphone.js';
 import { detectPhrases } from './phraseDetector.js';
 import { VoiceDetector } from './voiceDetector.js';
 import { getTextAfterWakeWord, startsWithWakeWord } from './wakeWord.js';
 import { toWav } from './wav.js';
-import { playEndBeep, playSpeech, playStartBeep } from './speaker.js';
+import {
+  playEndBeep,
+  playSpeech,
+  playStartBeep,
+  sayError,
+} from './speaker.js';
+import { speak } from './speech.js';
 import { loadVoiceReference } from './voiceReference.js';
 
 // idle : en veille, attend « R2D2 ». listening : attend la question
@@ -26,35 +39,58 @@ const client = new OpenAI({
   apiKey: 'local',
 });
 const stt = new OpenAiSttService(client, ModelName.QWEN3_ASR, 'Hey R2D2');
-const brain = new Brain(new OpenAiLlmService(client, ModelName.GEMMA4_26B));
+// seulement les outils sans confirmation : à l'oral, on ne peut pas encore dire « oui »
+const brain = new Brain(new OpenAiLlmService(client, ModelName.GEMMA4_26B), [
+  searchCityTool,
+  getCurrentWeatherTool,
+  convertCurrencyTool,
+  searchWebTool,
+  readFileTool,
+  searchFileTool,
+]);
 
 const voice = loadVoiceReference();
 const tts = new OpenAiTtsService(client, ModelName.QWEN3_TTS, voice);
 if (!voice) console.log('Pas de audio/voix.wav et voix.txt : voix au hasard');
 
-console.log('Je charge le cerveau et la voix...');
-await Promise.all([
-  brain.warmUp(),
-  // une phrase entière : le modèle de voix échoue sur un texte trop court
-  tts.synthesize('Bonjour, je suis prêt à répondre à tes questions.'),
-]);
+await loadModels();
 
 while (true) {
   console.log('En veille, dis « Hey R2D2 » (Ctrl+C pour quitter)');
-  const question = await waitForQuestion();
-  if (question === null) break; // le micro s'est arrêté
 
-  // ici le micro est coupé : R2D2 ne peut pas s'entendre parler
-  playEndBeep();
-  console.log(`Question : ${question}`);
-  const answer = await brain.answer(question);
-  console.log(`Réponse : ${answer}`);
-
-  // si la voix échoue, la réponse reste affichée et on revient en veille
   try {
-    await playSpeech(await tts.synthesize(answer));
+    const question = await waitForQuestion();
+    if (question === null) break; // le micro s'est arrêté
+
+    // ici le micro est coupé : R2D2 ne peut pas s'entendre parler
+    playEndBeep();
+    console.log(`Question : ${question}`);
+    const answer = await brain.answer(question);
+    console.log(`Réponse : ${answer}`);
+    await speak(answer, tts, playSpeech);
   } catch (error) {
-    console.error('Je n’ai pas pu lire la réponse :', error);
+    // une panne ne doit pas arrêter l'assistant : on le dit, et retour en veille
+    console.error(`Panne : ${String(error)}`);
+    await sayError('Désolé, j’ai eu un problème.');
+  }
+}
+
+// charge les modèles, et attend oMLX s'il n'est pas encore lancé
+async function loadModels(): Promise<void> {
+  console.log('Je charge le cerveau et la voix...');
+
+  while (true) {
+    try {
+      await Promise.all([
+        brain.warmUp(),
+        // une phrase entière : le modèle de voix échoue sur un texte trop court
+        tts.synthesize('Bonjour, je suis prêt à répondre à tes questions.'),
+      ]);
+      return;
+    } catch (error) {
+      console.error(`${String(error)}\noMLX est-il lancé ? Je réessaie dans 5 s`);
+      await setTimeout(5_000);
+    }
   }
 }
 

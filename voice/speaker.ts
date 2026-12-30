@@ -23,6 +23,11 @@ function playSound(path: string): void {
   spawn('afplay', [path]);
 }
 
+// une panne, dite par la voix du Mac : celle de R2D2 dépend aussi d'oMLX
+export async function sayError(message: string): Promise<void> {
+  await once(spawn('say', ['-v', 'Jacques', message]), 'close');
+}
+
 // lit une réponse, et attend qu'elle soit finie
 export async function playSpeech(wav: Buffer): Promise<void> {
   // afplay ne sait lire qu'un fichier : on en crée un, le temps de la lecture

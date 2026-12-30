@@ -8,7 +8,7 @@
     "test": "tsx --test 'tests/**/*.test.ts'",
     "dev": "tsx --env-file-if-exists=.env index.ts",
     "bench": "tsx bench/run.ts",
-    "voice": "tsx voice/assistant.ts"
+    "voice": "tsx --env-file-if-exists=.env voice/assistant.ts"
   },
   "repository": {
     "type": "git",

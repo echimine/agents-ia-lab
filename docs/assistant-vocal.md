@@ -113,9 +113,19 @@ En veille, ce qui est entendu n'est pas affiché. Pour tout voir : `DEBUG=1 npm 
 
 Le micro est coupé pendant la réflexion et la parole, sinon l'assistant s'entendrait et pourrait se réveiller tout seul. Il est rouvert au retour en veille.
 
-Si la voix échoue, la réponse reste affichée et on revient en Veille. À faire : la même chose quand oMLX est éteint, aujourd'hui l'assistant plante.
+En cas de panne (oMLX éteint, voix qui échoue), la voix du Mac (`say`) le dit et on revient en Veille. Au démarrage, l'assistant attend qu'oMLX soit lancé. Une phrase est coupée au bout de 20 secondes, pour ne pas enregistrer la télé sans fin.
 
-## Organisation du code (prévue)
+## Les outils
+
+R2D2 utilise la boucle de l'agent (`generateReply` dans `agent.ts`) avec les outils qui ne demandent pas de confirmation : `search_city`, `get_current_weather`, `convert_currency`, `search_web`, `read_file` et `search_file`. Les autres (`run_command`, `write_file`, `read_web_page`) sont écartés, car on ne peut pas encore dire « oui » à l'oral.
+
+La météo, les taux de change et la recherche web passent par Internet. Tout le reste est local.
+
+## La lecture phrase par phrase
+
+`speech.ts` découpe la réponse et prépare une phrase pendant que la précédente est lue. Mesuré le 2026-12-29 sur une réponse de trois phrases : la voix commence après 0,6 s au lieu de 1,9 s.
+
+## Organisation du code
 
 ```
 voice/
@@ -123,6 +133,8 @@ voice/
   voiceDetector.ts   un score de voix par paquet (Silero VAD)
   phraseDetector.ts  début et fin de phrase
   wakeWord.ts        « R2D2 » est-il dans la phrase ?
+  brain.ts           la réponse du LLM, avec les outils
+  speech.ts          lit la réponse phrase par phrase
   speaker.ts         joue un son
   voiceReference.ts  la voix à imiter
   assistant.ts       les 4 états

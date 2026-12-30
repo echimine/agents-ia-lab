@@ -1,19 +1,39 @@
-import type { IaLlmService, LlmMessage } from '../client-ia/IaLlmService.js';
+import { generateReply } from '../agent.js';
+import type {
+  IaLlmService,
+  LlmMessage,
+  LlmTool,
+} from '../client-ia/IaLlmService.js';
 
-const instructions = `Tu es R2D2, un assistant vocal. Tu tutoies la personne.
-Ta réponse sera lue à voix haute : réponds en français, en une à trois phrases courtes.
+function systemMessage(): LlmMessage {
+  const now = new Date().toLocaleString('fr-FR', {
+    dateStyle: 'full',
+    timeStyle: 'short',
+  });
+  return {
+    role: 'system',
+    content: `Tu es R2D2, un assistant vocal. Tu tutoies la personne.
+Nous sommes le ${now}.
+Ta réponse sera lue à voix haute, en français.
 Fais toujours une phrase complète, jamais un seul mot.
-Pas de liste, pas de Markdown, pas d'emoji.
-Écris les nombres et les unités comme on les dit.
-Si tu ne sais pas, ou si la question demande une information en temps réel, dis-le simplement.`;
+Pour une question simple, réponds simplement.
+Quand on te demande une histoire, raconte-la vraiment, tout de suite et jusqu'à la fin, sans la résumer : au moins huit cents mots, scène par scène, avec des détails, des émotions et des dialogues.
+Pas de liste, pas de Markdown, pas d'emoji, pas d'adresse web.
+Écris les nombres et les unités comme on les dit, et arrondis les températures et les vitesses.
+Tes connaissances sont anciennes : pour la météo, les monnaies, les actualités, les prix ou tout ce qui a pu changer, utilise tes outils avant de répondre.
+Pour la météo, si la ville n'est pas donnée, demande-la.
+Si tu ne sais pas, dis-le simplement.`,
+  };
+}
 
 export class Brain {
   // toute la conversation : le modèle n'a pas de mémoire, on la lui renvoie à chaque fois
-  private readonly messages: LlmMessage[] = [
-    { role: 'system', content: instructions },
-  ];
+  private readonly messages: LlmMessage[] = [systemMessage()];
 
-  constructor(private readonly llm: IaLlmService) {}
+  constructor(
+    private readonly llm: IaLlmService,
+    private readonly tools: LlmTool[] = [],
+  ) {}
 
   // charge le modèle à l'avance, pour que la première réponse ne soit pas lente
   async warmUp(): Promise<void> {
@@ -21,15 +41,24 @@ export class Brain {
   }
 
   async answer(question: string): Promise<string> {
+    this.messages[0] = systemMessage(); // l'heure a changé depuis la dernière question
+    const historyLength = this.messages.length;
     this.messages.push({ role: 'user', content: question });
 
-    const reply = await this.llm.chat(this.messages);
-
-    this.messages.push({
-      role: 'assistant',
-      content: reply.text,
-    });
-
-    return reply.text;
+    try {
+      // la boucle de l'agent : elle lance les outils et complète this.messages.
+      // Personne ne peut confirmer à l'oral : une action sensible est refusée
+      const reply = await generateReply(
+        this.llm,
+        this.messages,
+        async () => false,
+        this.tools,
+      );
+      return reply.text;
+    } catch (error) {
+      // on oublie l'échange raté, pour garder une conversation propre
+      this.messages.length = historyLength;
+      throw error;
+    }
   }
 }

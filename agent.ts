@@ -75,6 +75,7 @@ export async function generateReply(
   llm: IaLlmService,
   messages: LlmMessage[],
   ask: AskConfirmation,
+  availableTools: LlmTool[] = tools,
 ): Promise<AgentReply> {
   let tokens = 0;
 
@@ -84,7 +85,7 @@ export async function generateReply(
 
     const reply = isLastTurn
       ? await chatWithRetry(llm, [...messages, limitInstruction])
-      : await chatWithRetry(llm, messages, tools);
+      : await chatWithRetry(llm, messages, availableTools);
     tokens += reply.tokens;
     const reasoning = reply.reasoning ? { reasoning: reply.reasoning } : {};
 
