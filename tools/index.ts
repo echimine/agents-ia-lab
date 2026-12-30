@@ -1,4 +1,5 @@
 import type { LlmToolCall } from '../client-ia/IaLlmService.js';
+import { convertCurrencyTool } from './convertCurrency.js';
 import { getCurrentWeatherTool } from './getCurrentWeather.js';
 import { readFileTool } from './readFile.js';
 import { readWebPageTool } from './readWebPage.js';
@@ -13,6 +14,7 @@ import type { AskConfirmation, Tool } from './Tool.js';
 export const tools: Tool[] = [
   searchCityTool,
   getCurrentWeatherTool,
+  convertCurrencyTool,
   readFileTool,
   searchFileTool,
   runCommandTool,
