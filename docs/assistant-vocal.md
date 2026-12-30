@@ -117,13 +117,23 @@ En cas de panne (oMLX éteint, voix qui échoue), la voix du Mac (`say`) le dit 
 
 ## Les outils
 
-R2D2 utilise la boucle de l'agent (`generateReply` dans `agent.ts`) avec les outils qui ne demandent pas de confirmation : `search_city`, `get_current_weather`, `convert_currency`, `search_web`, `read_file` et `search_file`. Les autres (`run_command`, `write_file`, `read_web_page`) sont écartés, car on ne peut pas encore dire « oui » à l'oral.
+R2D2 utilise la boucle de l'agent (`streamReply` dans `agent.ts`) avec les outils qui ne demandent pas de confirmation : `search_city`, `get_current_weather`, `convert_currency`, `search_web`, `read_file` et `search_file`. Les autres (`run_command`, `write_file`, `read_web_page`) sont écartés, car on ne peut pas encore dire « oui » à l'oral.
 
 La météo, les taux de change et la recherche web passent par Internet. Tout le reste est local.
 
-## La lecture phrase par phrase
+## Le streaming
 
-`speech.ts` découpe la réponse et prépare une phrase pendant que la précédente est lue. Mesuré le 2026-12-29 sur une réponse de trois phrases : la voix commence après 0,6 s au lieu de 1,9 s.
+R2D2 parle pendant que Gemma écrit encore. Le texte traverse les étapes bout par bout, avec des générateurs (`yield`) :
+
+```
+chatStream → streamReply → brain.answer → readSentences → speak
+bouts de texte   + outils     + mémoire      phrases        voix
+```
+
+- `readSentences` reforme des phrases à partir des bouts. La première est aussi coupée à une virgule, pour parler plus tôt.
+- `speak` prépare une phrase pendant que la précédente est lue. Une file d'attente garde les phrases d'avance, car Gemma écrit plus vite que la voix ne parle.
+
+Mesuré le 2026-12-30 : une longue histoire commence après 2,5 à 3 s, au lieu de 14 à 27 s rien que pour écrire le texte.
 
 ## Organisation du code
 

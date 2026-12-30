@@ -22,7 +22,7 @@ import {
   playStartBeep,
   sayError,
 } from './speaker.js';
-import { speak } from './speech.js';
+import { readSentences, speak } from './speech.js';
 import { loadVoiceReference } from './voiceReference.js';
 
 // idle : en veille, attend « R2D2 ». listening : attend la question
@@ -65,13 +65,30 @@ while (true) {
     // ici le micro est coupé : R2D2 ne peut pas s'entendre parler
     playEndBeep();
     console.log(`Question : ${question}`);
-    const answer = await brain.answer(question);
-    console.log(`Réponse : ${answer}`);
-    await speak(answer, tts, playSpeech);
+    // le texte traverse les étapes bout par bout, sans attendre la fin
+    const pieces = print(brain.answer(question));
+    await speak(readSentences(pieces), tts, playSpeech);
   } catch (error) {
     // une panne ne doit pas arrêter l'assistant : on le dit, et retour en veille
     console.error(`Panne : ${String(error)}`);
     await sayError('Désolé, j’ai eu un problème.');
+  }
+}
+
+// affiche le texte au passage, sans le changer
+async function* print(pieces: AsyncIterable<string>): AsyncGenerator<string> {
+  process.stdout.write('Réponse : ');
+  let started = false;
+  try {
+    for await (const piece of pieces) {
+      // le modèle commence parfois par des lignes vides
+      if (!started && !piece.trim()) continue;
+      started = true;
+      process.stdout.write(piece);
+      yield piece;
+    }
+  } finally {
+    process.stdout.write('\n');
   }
 }
 

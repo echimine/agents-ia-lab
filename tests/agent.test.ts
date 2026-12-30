@@ -1,24 +1,22 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { generateReply } from '../agent.js';
+import { generateReply, streamReply } from '../agent.js';
 import {
   InvalidToolCallError,
-  type IaLlmService,
   type LlmMessage,
   type LlmReply,
 } from '../client-ia/IaLlmService.js';
+import { createFakeLlm } from './fakeLlm.js';
 
 const call = { id: '1', name: 'unknown_tool', arguments: '{}' };
 
 // faux modèle : on choisit sa réponse selon la présence d'outils
 function fakeLlm(answer: (hasTools: boolean) => Omit<LlmReply, 'truncated'> & { truncated?: boolean }) {
   const requests: LlmMessage[][] = [];
-  const llm: IaLlmService = {
-    async chat(messages, tools) {
-      requests.push([...messages]);
-      return { truncated: false, ...answer(Boolean(tools?.length)) };
-    },
-  };
+  const llm = createFakeLlm(async (messages, tools) => {
+    requests.push([...messages]);
+    return { truncated: false, ...answer(Boolean(tools?.length)) };
+  });
   return { llm, requests };
 }
 
@@ -99,4 +97,17 @@ test('the reasoning is kept in the history', async () => {
     toolCalls: [call],
   });
   assert.deepEqual(messages.at(-1), { role: 'assistant', content: 'done', reasoning: 'r2' });
+});
+
+test('streamReply gives the text around the tool calls, piece by piece', async () => {
+  let calls = 0;
+  const { llm } = fakeLlm(() =>
+    ++calls === 1
+      ? { text: 'Je regarde.', toolCalls: [call], tokens: 1 }
+      : { text: 'Voilà.', toolCalls: [], tokens: 1 },
+  );
+  const pieces: string[] = [];
+  for await (const piece of streamReply(llm, [], async () => true)) pieces.push(piece);
+  assert.ok(pieces.length > 3);
+  assert.equal(pieces.join(''), 'Je regarde.\nVoilà.');
 });

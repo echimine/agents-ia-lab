@@ -103,3 +103,52 @@ test('chat sets the reasoning effort, and gives the reasoning back to the model'
   );
   assert.equal(reply.reasoning, 'I think');
 });
+
+// faux flux : donne les morceaux un par un, comme oMLX
+async function* fakeStream(chunks: unknown[]) {
+  yield* chunks;
+}
+
+test('chatStream gives the text piece by piece, then the full reply', async () => {
+  const { service, requests } = setup(
+    fakeStream([
+      { choices: [{ delta: { role: 'assistant', content: '' } }] },
+      { choices: [{ delta: { content: 'Bon' } }] },
+      { choices: [{ delta: { content: 'jour' } }] },
+      { choices: [{ delta: {}, finish_reason: 'stop' }] },
+      { choices: [], usage: { total_tokens: 42 } },
+    ]),
+  );
+
+  // for await ignore le return : ici on avance à la main, pour le lire aussi
+  const pieces: string[] = [];
+  const stream = service.chatStream([]);
+  let step = await stream.next();
+  while (!step.done) {
+    pieces.push(step.value);
+    step = await stream.next();
+  }
+
+  assert.deepEqual(pieces, ['Bon', 'jour']);
+  assert.deepEqual(step.value, {
+    text: 'Bonjour',
+    toolCalls: [],
+    tokens: 42,
+    truncated: false,
+  });
+  assert.equal(requests[0].stream, true);
+});
+
+test('chatStream puts a tool call back together', async () => {
+  const part = (call: unknown) => ({ choices: [{ delta: { tool_calls: [call] } }] });
+  const { service } = setup(
+    fakeStream([
+      part({ index: 0, id: '1', function: { name: 'read_file', arguments: '{"path"' } }),
+      part({ index: 0, function: { arguments: ':"a"}' } }),
+    ]),
+  );
+  const step = await service.chatStream([]).next();
+  assert.deepEqual((step.value as { toolCalls: unknown }).toolCalls, [
+    { id: '1', name: 'read_file', arguments: '{"path":"a"}' },
+  ]);
+});

@@ -35,4 +35,10 @@ export class InvalidToolCallError extends Error {}
 // le contrat que chaque fournisseur (OpenAI, Claude...) doit remplir
 export interface IaLlmService {
   chat(messages: LlmMessage[], tools?: LlmTool[]): Promise<LlmReply>;
+
+  // donne le texte bout par bout (yield), puis la réponse complète (return)
+  chatStream(
+    messages: LlmMessage[],
+    tools?: LlmTool[],
+  ): AsyncGenerator<string, LlmReply>;
 }

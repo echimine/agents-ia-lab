@@ -45,14 +45,14 @@ const retryInstruction: LlmMessage = {
     'Send it again, and escape quotes, backslashes and newlines correctly.',
 };
 
-async function chatWithRetry(
+async function* chatWithRetry(
   llm: IaLlmService,
   messages: LlmMessage[],
   tools?: LlmTool[],
-): Promise<LlmReply> {
+): AsyncGenerator<string, LlmReply> {
   for (let retries = 0; ; retries++) {
     try {
-      return await llm.chat(
+      return yield* llm.chatStream(
         retries ? [...messages, retryInstruction] : messages,
         tools,
       );
@@ -70,13 +70,13 @@ export type AgentReply = {
 };
 
 // message → modèle → outils → modèle → ... jusqu'à une réponse en texte.
-// Complète `messages` au fur et à mesure
-export async function generateReply(
+// Complète `messages` au fur et à mesure, et donne le texte bout par bout (yield)
+export async function* streamReply(
   llm: IaLlmService,
   messages: LlmMessage[],
   ask: AskConfirmation,
   availableTools: LlmTool[] = tools,
-): Promise<AgentReply> {
+): AsyncGenerator<string, AgentReply> {
   let tokens = 0;
 
   for (let turns = 0; ; turns++) {
@@ -84,12 +84,14 @@ export async function generateReply(
     const isLastTurn = turns >= maxTurns || tokens >= maxTokens;
 
     const reply = isLastTurn
-      ? await chatWithRetry(llm, [...messages, limitInstruction])
-      : await chatWithRetry(llm, messages, availableTools);
+      ? yield* chatWithRetry(llm, [...messages, limitInstruction])
+      : yield* chatWithRetry(llm, messages, availableTools);
     tokens += reply.tokens;
     const reasoning = reply.reasoning ? { reasoning: reply.reasoning } : {};
 
     if (reply.toolCalls.length && !isLastTurn) {
+      // sépare « Je regarde. » de la réponse qui suivra les outils
+      if (reply.text.trim()) yield '\n';
       messages.push({
         role: 'assistant',
         content: reply.text,
@@ -114,7 +116,20 @@ export async function generateReply(
         ? '(limit reached: the agent stopped without an answer)'
         : '(the model returned an empty answer)');
     if (reply.truncated) text += '\n(answer cut: too long)';
+    // le texte du modèle est déjà donné : il reste nos ajouts, s'il y en a
+    const added = text.slice(reply.text.length);
+    if (added) yield added;
     messages.push({ role: 'assistant', content: text, ...reasoning });
     return { text, turns, tokens, limitReached: isLastTurn };
   }
+}
+
+// la même chose sans streaming : attend la fin et renvoie la réponse complète
+export async function generateReply(
+  ...args: Parameters<typeof streamReply>
+): Promise<AgentReply> {
+  const stream = streamReply(...args);
+  let step = await stream.next();
+  while (!step.done) step = await stream.next();
+  return step.value;
 }

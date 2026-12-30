@@ -2,55 +2,114 @@ import type { IaTtsService } from '../client-ia/IaTtsService.js';
 
 const minLength = 25; // le modèle de voix échoue sur un texte trop court
 
-// découpe une réponse en phrases, en collant les trop courtes à leur voisine
-export function splitSentences(text: string): string[] {
-  const sentences: string[] = [];
-  let current = '';
+// l'espace après le point prouve que la phrase est finie (pas « 3.5 »)
+const sentenceEndMark = /[.!?…]\s/g;
+// la première phrase s'arrête aussi à une virgule, pour parler plus tôt
+const firstEndMark = /[.!?…,;:]\s/g;
 
-  // coupe après « . », « ! », « ? » ou « … » suivi d'un espace
-  for (const part of text.trim().split(/(?<=[.!?…])\s+/)) {
-    current = current ? `${current} ${part}` : part;
-    if (current.length >= minLength) {
-      sentences.push(current);
-      current = '';
+// reçoit le texte bout par bout, et donne chaque phrase dès qu'elle est finie
+export async function* readSentences(
+  pieces: AsyncIterable<string>,
+): AsyncGenerator<string> {
+  let current = ''; // le texte reçu, pas encore donné
+  let endMark = firstEndMark;
+
+  for await (const piece of pieces) {
+    current += piece;
+
+    // un bout peut finir plusieurs phrases
+    let end = findSentenceEnd(current, endMark);
+    while (end !== -1) {
+      yield current.slice(0, end).trim();
+      current = current.slice(end);
+      endMark = sentenceEndMark;
+      end = findSentenceEnd(current, endMark);
     }
   }
 
-  // un dernier bout trop court rejoint la phrase d'avant
-  if (current && sentences.length) {
-    sentences[sentences.length - 1] += ` ${current}`;
-  } else if (current) {
-    sentences.push(current);
-  }
-  return sentences;
+  // la dernière phrase n'est suivie de rien
+  if (current.trim()) yield current.trim();
 }
 
-// lit une réponse phrase par phrase : pendant qu'une phrase est lue,
+// position de la fin de la première phrase assez longue, ou -1 s'il n'y en a pas
+function findSentenceEnd(text: string, endMark: RegExp): number {
+  for (const match of text.matchAll(endMark)) {
+    const end = match.index + 1;
+    if (text.slice(0, end).trim().length >= minLength) return end;
+  }
+  return -1;
+}
+
+// lit les phrases une par une : pendant qu'une phrase est lue,
 // la suivante se prépare
 export async function speak(
-  text: string,
+  sentences: AsyncIterable<string>,
   tts: IaTtsService,
   play: (wav: Buffer) => Promise<void>,
 ): Promise<void> {
-  const sentences = splitSentences(text);
-  let next = prepare(sentences[0], tts);
+  const queue = readAhead(sentences);
 
-  for (let i = 0; i < sentences.length; i++) {
-    const wav = await next;
-    next = prepare(sentences[i + 1], tts); // pas de await : elle se prépare
-    if (wav) await play(wav);
+  // le son de la prochaine phrase, ou null s'il n'y en a plus
+  async function prepareNext(): Promise<Buffer | null> {
+    const { value: sentence, done } = await queue.next();
+    if (done) return null;
+    try {
+      return await tts.synthesize(sentence);
+    } catch (error) {
+      // une fin très courte (« Fin. ») fait souvent échouer la voix : on s'en passe
+      if (sentence.length < minLength) return null;
+      throw error;
+    }
+  }
+
+  try {
+    let next = prepareNext();
+    let wav = await next;
+    while (wav) {
+      next = prepareNext(); // pas de await : elle se prépare
+      // une erreur pendant la lecture arrêterait le programme.
+      // Elle n'est pas perdue : le « await next » la reçoit aussi
+      next.catch(() => {});
+      await play(wav);
+      wav = await next;
+    }
+  } finally {
+    await queue.return(undefined); // panne en route : on arrête aussi le modèle
   }
 }
 
-function prepare(
-  sentence: string | undefined,
-  tts: IaTtsService,
-): Promise<Buffer | null> {
-  if (!sentence) return Promise.resolve(null);
+// lit source sans attendre, et garde ce qui n'est pas encore demandé :
+// le modèle écrit bien plus vite que la voix ne parle
+async function* readAhead<T>(source: AsyncIterable<T>): AsyncGenerator<T> {
+  const waiting: T[] = [];
+  let finished = false;
+  let stopped = false;
+  let wakeUp = () => {};
 
-  const wav = tts.synthesize(sentence);
-  // une erreur pendant la lecture de la phrase d'avant arrêterait le programme.
-  // Elle n'est pas perdue : le « await next » la reçoit aussi
-  wav.catch(() => {});
-  return wav;
+  async function fill(): Promise<void> {
+    try {
+      for await (const item of source) {
+        if (stopped) break;
+        waiting.push(item);
+        wakeUp();
+      }
+    } finally {
+      finished = true;
+      wakeUp();
+    }
+  }
+  const filling = fill(); // pas de await : elle se remplit pendant qu'on lit
+  filling.catch(() => {}); // l'erreur est donnée plus bas, après les phrases reçues
+
+  try {
+    while (true) {
+      while (waiting.length) yield waiting.shift()!;
+      if (finished) break;
+      await new Promise<void>((resolve) => (wakeUp = resolve));
+    }
+    await filling;
+  } finally {
+    stopped = true;
+    await filling.catch(() => {});
+  }
 }

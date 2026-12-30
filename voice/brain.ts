@@ -1,4 +1,4 @@
-import { generateReply } from '../agent.js';
+import { streamReply } from '../agent.js';
 import type {
   IaLlmService,
   LlmMessage,
@@ -40,25 +40,26 @@ export class Brain {
     await this.llm.chat([{ role: 'user', content: 'Bonjour' }]);
   }
 
-  async answer(question: string): Promise<string> {
+  // donne la réponse bout par bout, dès que le modèle l'écrit
+  async *answer(question: string): AsyncGenerator<string> {
     this.messages[0] = systemMessage(); // l'heure a changé depuis la dernière question
     const historyLength = this.messages.length;
     this.messages.push({ role: 'user', content: question });
+    let finished = false;
 
     try {
       // la boucle de l'agent : elle lance les outils et complète this.messages.
       // Personne ne peut confirmer à l'oral : une action sensible est refusée
-      const reply = await generateReply(
+      yield* streamReply(
         this.llm,
         this.messages,
         async () => false,
         this.tools,
       );
-      return reply.text;
-    } catch (error) {
-      // on oublie l'échange raté, pour garder une conversation propre
-      this.messages.length = historyLength;
-      throw error;
+      finished = true;
+    } finally {
+      // panne ou arrêt en route : on oublie l'échange, pour garder une conversation propre
+      if (!finished) this.messages.length = historyLength;
     }
   }
 }
