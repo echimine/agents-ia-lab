@@ -40,5 +40,7 @@
     "noUncheckedSideEffectImports": true,
     "moduleDetection": "force",
     "skipLibCheck": true,
-  }
+  },
+  // exercices donnés aux modèles, avec des erreurs voulues
+  "exclude": ["node_modules", "bench/tasks"]
 }

@@ -1,4 +1,4 @@
-// usage : npm run bench -- <QWEN3_30B|QWEN4_35B|FLINT> <tâche> [none|low|high|xhigh]
+// usage : npm run bench -- <QWEN3_30B|QWEN4_35B|GLIMMER_30B|FLINT> <tâche> [none|low|high|xhigh]
 import OpenAI from 'openai';
 import * as fs from 'node:fs/promises';
 import * as os from 'node:os';
